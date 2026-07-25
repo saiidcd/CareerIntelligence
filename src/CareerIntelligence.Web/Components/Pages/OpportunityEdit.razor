@@ -1,0 +1,150 @@
+@page "/opportunities/{Id:guid}/edit"
+@inject IOpportunityQueryService QueryService
+@inject IEditOpportunityService EditOpportunityService
+@inject NavigationManager NavigationManager
+@inject ILogger<OpportunityEdit> Logger
+
+<PageTitle>Edit Opportunity</PageTitle>
+
+<div class="page-shell">
+    @if (_isLoading)
+    {
+        <p>Loading opportunity...</p>
+    }
+    else if (_notFound)
+    {
+        <div class="card-surface">
+            <h1>Opportunity not found</h1>
+            <p>The requested opportunity could not be loaded for editing.</p>
+        </div>
+    }
+    else
+    {
+        <div class="page-header">
+            <div>
+                <p class="eyebrow">Edit</p>
+                <h1>Edit Opportunity</h1>
+                <p class="lede">Update the posting details and, when meaningful evaluated fields change, create a new deterministic evaluation while keeping history intact.</p>
+            </div>
+            <a class="btn btn-outline-primary" href="@($"/opportunities/{Id}")">Back to details</a>
+        </div>
+
+        <div class="card-surface">
+            @if (!string.IsNullOrWhiteSpace(_message))
+            {
+                <div class="alert alert-danger">@_message</div>
+            }
+
+            <EditForm FormName="opportunity-edit-form" OnSubmit="HandleSubmitAsync">
+                <div class="mb-3">
+                    <label class="form-label">Company name</label>
+                    <InputText class="form-control" @bind-Value="_form.CompanyName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Job title</label>
+                    <InputText class="form-control" @bind-Value="_form.JobTitle" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Location</label>
+                    <InputText class="form-control" @bind-Value="_form.LocationText" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Source URL</label>
+                    <InputText class="form-control" @bind-Value="_form.SourceUrl" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Job-posting text</label>
+                    <InputTextArea class="form-control posting-box" @bind-Value="_form.RawPostingText" />
+                </div>
+
+                <button class="btn btn-primary" disabled="@_isSubmitting">Save Changes</button>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private OpportunityEditFormModel _form = new();
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+    private bool _notFound;
+    private string? _message;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _message = null;
+
+        var details = await QueryService.GetByIdAsync(Id, CancellationToken.None);
+        if (details is null)
+        {
+            _notFound = true;
+            _isLoading = false;
+            return;
+        }
+
+        _notFound = false;
+        _form = new OpportunityEditFormModel
+        {
+            CompanyName = details.CompanyName,
+            JobTitle = details.Title,
+            LocationText = details.LocationText,
+            SourceUrl = details.SourceUrl,
+            RawPostingText = details.RawPostingText
+        };
+        _isLoading = false;
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _message = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var result = await EditOpportunityService.EditAsync(
+                Id,
+                new EditOpportunityRequest(_form.CompanyName, _form.JobTitle, _form.RawPostingText, _form.LocationText, _form.SourceUrl),
+                CancellationToken.None);
+
+            if (result.Outcome == EditOpportunityOutcome.NotFound)
+            {
+                _message = "The opportunity could not be found.";
+                return;
+            }
+
+            if (result.Outcome == EditOpportunityOutcome.Duplicate)
+            {
+                _message = "Those edited details would duplicate a different opportunity, so the change was not saved.";
+                return;
+            }
+
+            var suffix = result.ReevaluationCreated ? "?edited=1&reevaluated=1" : "?edited=1";
+            NavigationManager.NavigateTo($"/opportunities/{Id}{suffix}");
+        }
+        catch (ApplicationValidationException ex)
+        {
+            _message = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while editing opportunity {OpportunityId}.", Id);
+            _message = "Something went wrong while saving the edited opportunity. Please try again.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private sealed class OpportunityEditFormModel
+    {
+        public string CompanyName { get; set; } = string.Empty;
+        public string JobTitle { get; set; } = string.Empty;
+        public string RawPostingText { get; set; } = string.Empty;
+        public string? LocationText { get; set; }
+        public string? SourceUrl { get; set; }
+    }
+}

@@ -6,7 +6,14 @@ namespace CareerIntelligence.Application.Opportunities;
 
 public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEvaluator
 {
-    public JobEvaluation Evaluate(Opportunity opportunity, CareerProfile profile, DateTimeOffset evaluatedAt)
+    public const string CurrentEvaluatorVersion = "deterministic-v1";
+
+    public JobEvaluation Evaluate(
+        Opportunity opportunity,
+        CareerProfile profile,
+        DateTimeOffset evaluatedAt,
+        EvaluationTrigger trigger,
+        string evaluatorVersion)
     {
         var evaluationId = Guid.NewGuid();
         var findings = new List<EvaluationFinding>();
@@ -43,6 +50,8 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
             score,
             recommendation,
             evaluatedAt,
+            trigger,
+            evaluatorVersion,
             findings);
     }
 

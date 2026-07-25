@@ -16,6 +16,8 @@ public sealed class JobEvaluation
         int totalScore,
         Recommendation recommendation,
         DateTimeOffset evaluatedAt,
+        EvaluationTrigger trigger,
+        string evaluatorVersion,
         IEnumerable<EvaluationFinding> findings) : this()
     {
         Id = id == Guid.Empty ? Guid.NewGuid() : id;
@@ -27,6 +29,13 @@ public sealed class JobEvaluation
         }
 
         CareerProfileVersion = careerProfileVersion;
+        if (!Enum.IsDefined(trigger))
+        {
+            throw new DomainValidationException("Evaluation trigger is required.");
+        }
+
+        Trigger = trigger;
+        EvaluatorVersion = Guard.Required(evaluatorVersion, nameof(EvaluatorVersion), 2, 50);
         TotalScore = Math.Clamp(totalScore, 0, 100);
         Recommendation = findings.Any(x => x.Type == FindingType.Exclusion) ? Recommendation.Skip : recommendation;
         EvaluatedAt = evaluatedAt;
@@ -37,6 +46,8 @@ public sealed class JobEvaluation
     public Guid OpportunityId { get; private set; }
     public Guid CareerProfileId { get; private set; }
     public int CareerProfileVersion { get; private set; }
+    public string EvaluatorVersion { get; private set; } = string.Empty;
+    public EvaluationTrigger Trigger { get; private set; }
     public int TotalScore { get; private set; }
     public Recommendation Recommendation { get; private set; }
     public DateTimeOffset EvaluatedAt { get; private set; }

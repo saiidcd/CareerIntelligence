@@ -63,6 +63,8 @@ public sealed class OpportunityDomainTests
             120,
             Recommendation.Apply,
             DateTimeOffset.UtcNow,
+            EvaluationTrigger.InitialSubmission,
+            DeterministicOpportunityEvaluatorVersion(),
             []);
 
         evaluation.TotalScore.Should().Be(100);
@@ -80,11 +82,120 @@ public sealed class OpportunityDomainTests
             85,
             Recommendation.Apply,
             DateTimeOffset.UtcNow,
+            EvaluationTrigger.InitialSubmission,
+            DeterministicOpportunityEvaluatorVersion(),
             [new EvaluationFinding(Guid.NewGuid(), evaluationId, FindingType.Exclusion, "Location", "US only", -30, "US residents only")]);
 
         evaluation.Recommendation.Should().Be(Recommendation.Skip);
     }
 
-    private static Opportunity CreateOpportunity()
-        => new(Guid.NewGuid(), "Acme", "Director of Engineering", new string('x', 120), "Remote", null, "ABCDEF0123456789", DateTimeOffset.UtcNow);
+    [Fact]
+    public void Update_details_changes_editable_fields_and_timestamp_without_touching_status()
+    {
+        var submittedAt = DateTimeOffset.UtcNow.AddDays(-1);
+        var opportunity = CreateOpportunity(submittedAt);
+        var updatedAt = submittedAt.AddHours(2);
+
+        opportunity.ChangeStatus(OpportunityStatus.Interested, submittedAt.AddHours(1));
+        opportunity.UpdateDetails(
+            " Contoso ",
+            " Senior Director of Engineering ",
+            new string('y', 120),
+            " Hybrid ",
+            " https://example.com/job ",
+            "ZYXWVUT987654321",
+            updatedAt);
+
+        opportunity.CompanyName.Should().Be("Contoso");
+        opportunity.Title.Should().Be("Senior Director of Engineering");
+        opportunity.RawPostingText.Should().Be(new string('y', 120));
+        opportunity.LocationText.Should().Be("Hybrid");
+        opportunity.SourceUrl.Should().Be("https://example.com/job");
+        opportunity.ContentHash.Should().Be("ZYXWVUT987654321");
+        opportunity.Status.Should().Be(OpportunityStatus.Interested);
+        opportunity.UpdatedAt.Should().Be(updatedAt);
+    }
+
+    [Fact]
+    public void Attach_evaluation_preserves_history_and_selects_latest_as_current()
+    {
+        var opportunity = CreateOpportunity();
+        var older = CreateEvaluation(opportunity.Id, DateTimeOffset.UtcNow.AddHours(-2), 65, EvaluationTrigger.InitialSubmission);
+        var newer = CreateEvaluation(opportunity.Id, DateTimeOffset.UtcNow.AddHours(-1), 82, EvaluationTrigger.OpportunityEdited);
+
+        opportunity.AttachEvaluation(older);
+        opportunity.AttachEvaluation(newer);
+
+        opportunity.Evaluations.Should().HaveCount(2);
+        opportunity.CurrentEvaluation.Should().Be(newer);
+    }
+
+    [Fact]
+    public void Attach_evaluation_rejects_other_opportunity()
+    {
+        var opportunity = CreateOpportunity();
+        var evaluation = CreateEvaluation(Guid.NewGuid(), DateTimeOffset.UtcNow, 75, EvaluationTrigger.InitialSubmission);
+
+        var act = () => opportunity.AttachEvaluation(evaluation);
+
+        act.Should().Throw<DomainValidationException>()
+            .WithMessage("*belong to the opportunity*");
+    }
+
+    [Fact]
+    public void Job_evaluation_requires_evaluator_version()
+    {
+        var act = () => new JobEvaluation(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1,
+            80,
+            Recommendation.Apply,
+            DateTimeOffset.UtcNow,
+            EvaluationTrigger.InitialSubmission,
+            "",
+            []);
+
+        act.Should().Throw<DomainValidationException>();
+    }
+
+    [Fact]
+    public void Job_evaluation_requires_valid_trigger()
+    {
+        var act = () => new JobEvaluation(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1,
+            80,
+            Recommendation.Apply,
+            DateTimeOffset.UtcNow,
+            (EvaluationTrigger)999,
+            DeterministicOpportunityEvaluatorVersion(),
+            []);
+
+        act.Should().Throw<DomainValidationException>();
+    }
+
+    private static Opportunity CreateOpportunity(DateTimeOffset? submittedAt = null)
+        => new(Guid.NewGuid(), "Acme", "Director of Engineering", new string('x', 120), "Remote", null, "ABCDEF0123456789", submittedAt ?? DateTimeOffset.UtcNow);
+
+    private static JobEvaluation CreateEvaluation(Guid opportunityId, DateTimeOffset evaluatedAt, int totalScore, EvaluationTrigger trigger)
+    {
+        var evaluationId = Guid.NewGuid();
+        return new JobEvaluation(
+            evaluationId,
+            opportunityId,
+            Guid.NewGuid(),
+            1,
+            totalScore,
+            Recommendation.Review,
+            evaluatedAt,
+            trigger,
+            DeterministicOpportunityEvaluatorVersion(),
+            [new EvaluationFinding(Guid.NewGuid(), evaluationId, FindingType.Strength, "Category", "Reason", 5, "Evidence")]);
+    }
+
+    private static string DeterministicOpportunityEvaluatorVersion() => "deterministic-v1";
 }

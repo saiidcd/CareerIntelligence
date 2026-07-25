@@ -9,6 +9,9 @@ Career Intelligence is a deterministic job-opportunity review app for capturing 
 - Evaluate a posting against a seeded career profile without LLMs or external APIs
 - Persist opportunities, evaluations, and findings in SQLite
 - Browse opportunities, review detailed findings, and change status in the UI
+- Edit an existing opportunity and automatically create a new deterministic evaluation when meaningful fields change
+- Preserve immutable evaluation history and surface the newest evaluation as the current one
+- Manually trigger deterministic re-evaluation from the opportunity details page
 
 ## Prerequisites
 
@@ -44,8 +47,11 @@ The startup initializer applies pending migrations and seeds the profile if it i
 
 ```powershell
 dotnet ef migrations add InitialCreate --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj --startup-project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+dotnet ef migrations add AddEvaluationHistory --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj --startup-project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 dotnet ef database update --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj --startup-project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 ```
+
+Existing databases created from `InitialCreate` should be updated with `dotnet ef database update` so the new `EvaluatorVersion`, `Trigger`, and non-unique history index are applied.
 
 ## Launch
 
@@ -64,9 +70,16 @@ dotnet test .\CareerIntelligence.sln
 ## Architecture Overview
 
 - `CareerIntelligence.Domain`: aggregates, enums, validation, and content hashing
-- `CareerIntelligence.Application`: deterministic evaluator plus submit, query, and status services
+- `CareerIntelligence.Application`: deterministic evaluator plus submit, query, edit, re-evaluation, and status services
 - `CareerIntelligence.Infrastructure`: EF Core, SQLite, migrations, seeding, and persistence implementations
 - `CareerIntelligence.Web`: Blazor interactive server UI
+
+## Evaluation Semantics
+
+- Every deterministic run produces a new `JobEvaluation` row linked to the opportunity.
+- `InitialSubmission`, `OpportunityEdited`, and `ManualReevaluation` are stored explicitly as evaluation triggers.
+- Evaluation history is immutable; the current evaluation is the newest one by evaluation timestamp, with ID as the tie-breaker.
+- Editing only the source URL updates the opportunity record but does not trigger a fresh evaluation.
 
 ## Deferred Features
 

@@ -15,7 +15,7 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
 
             modelBuilder.Entity("CareerIntelligence.Domain.CareerProfile", b =>
                 {
@@ -108,6 +108,11 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("EvaluatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EvaluatorVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("OpportunityId")
                         .HasColumnType("TEXT");
 
@@ -119,10 +124,14 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                     b.Property<int>("TotalScore")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("OpportunityId")
-                        .IsUnique();
+                    b.HasIndex("OpportunityId", "EvaluatedAt", "Id");
 
                     b.ToTable("JobEvaluations", (string)null);
                 });
@@ -221,8 +230,8 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CareerIntelligence.Domain.JobEvaluation", b =>
                 {
                     b.HasOne("CareerIntelligence.Domain.Opportunity", null)
-                        .WithOne("JobEvaluation")
-                        .HasForeignKey("CareerIntelligence.Domain.JobEvaluation", "OpportunityId")
+                        .WithMany("Evaluations")
+                        .HasForeignKey("OpportunityId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -248,7 +257,7 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("CareerIntelligence.Domain.Opportunity", b =>
                 {
-                    b.Navigation("JobEvaluation");
+                    b.Navigation("Evaluations");
                 });
 #pragma warning restore 612, 618
         }

@@ -14,10 +14,13 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("CareerIntelligence") ?? "Data Source=career-intelligence.db";
 
         services.AddDbContext<CareerIntelligenceDbContext>(options => options.UseSqlite(connectionString));
+        services.AddScoped<ISystemClock, SystemClock>();
         services.AddScoped<IOpportunityStore, OpportunityStore>();
         services.AddScoped<ICareerProfileStore, CareerProfileStore>();
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<ISubmitOpportunityService, SubmitOpportunityService>();
+        services.AddScoped<IEditOpportunityService, EditOpportunityService>();
+        services.AddScoped<IReevaluateOpportunityService, ReevaluateOpportunityService>();
         services.AddScoped<IOpportunityQueryService, OpportunityQueryService>();
         services.AddScoped<IChangeOpportunityStatusService, ChangeOpportunityStatusService>();
         services.AddScoped<IOpportunityEvaluator, DeterministicOpportunityEvaluator>();

@@ -2,6 +2,8 @@ namespace CareerIntelligence.Domain;
 
 public sealed class Opportunity
 {
+    private readonly List<JobEvaluation> _evaluations = [];
+
     private Opportunity()
     {
     }
@@ -16,13 +18,15 @@ public sealed class Opportunity
         string contentHash,
         DateTimeOffset submittedAt) : this()
     {
+        var details = ValidateDetails(companyName, title, rawPostingText, locationText, sourceUrl, contentHash);
+
         Id = id == Guid.Empty ? Guid.NewGuid() : id;
-        CompanyName = Guard.Required(companyName, nameof(CompanyName), 2, 200);
-        Title = Guard.Required(title, nameof(Title), 2, 250);
-        RawPostingText = Guard.Required(rawPostingText, nameof(RawPostingText), 100, 200000);
-        LocationText = NormalizeOptional(locationText, 250);
-        SourceUrl = NormalizeOptional(sourceUrl, 1000);
-        ContentHash = Guard.Required(contentHash, nameof(ContentHash), 10, 128);
+        CompanyName = details.CompanyName;
+        Title = details.Title;
+        RawPostingText = details.RawPostingText;
+        LocationText = details.LocationText;
+        SourceUrl = details.SourceUrl;
+        ContentHash = details.ContentHash;
         SubmittedAt = submittedAt;
         Status = OpportunityStatus.New;
     }
@@ -37,7 +41,11 @@ public sealed class Opportunity
     public OpportunityStatus Status { get; private set; }
     public DateTimeOffset SubmittedAt { get; private set; }
     public DateTimeOffset? UpdatedAt { get; private set; }
-    public JobEvaluation? JobEvaluation { get; private set; }
+    public IReadOnlyCollection<JobEvaluation> Evaluations => _evaluations;
+    public JobEvaluation? CurrentEvaluation => _evaluations
+        .OrderByDescending(x => x.EvaluatedAt)
+        .ThenByDescending(x => x.Id)
+        .FirstOrDefault();
 
     public void ChangeStatus(OpportunityStatus newStatus, DateTimeOffset changedAt)
     {
@@ -65,7 +73,27 @@ public sealed class Opportunity
         UpdatedAt = changedAt;
     }
 
-    public void AttachEvaluation(JobEvaluation evaluation, DateTimeOffset updatedAt)
+    public void UpdateDetails(
+        string companyName,
+        string title,
+        string rawPostingText,
+        string? locationText,
+        string? sourceUrl,
+        string newContentHash,
+        DateTimeOffset updatedAt)
+    {
+        var details = ValidateDetails(companyName, title, rawPostingText, locationText, sourceUrl, newContentHash);
+
+        CompanyName = details.CompanyName;
+        Title = details.Title;
+        RawPostingText = details.RawPostingText;
+        LocationText = details.LocationText;
+        SourceUrl = details.SourceUrl;
+        ContentHash = details.ContentHash;
+        UpdatedAt = updatedAt;
+    }
+
+    public void AttachEvaluation(JobEvaluation evaluation)
     {
         ArgumentNullException.ThrowIfNull(evaluation);
 
@@ -74,9 +102,23 @@ public sealed class Opportunity
             throw new DomainValidationException("Evaluation must belong to the opportunity.");
         }
 
-        JobEvaluation = evaluation;
-        UpdatedAt = updatedAt;
+        _evaluations.Add(evaluation);
     }
+
+    private static OpportunityDetails ValidateDetails(
+        string companyName,
+        string title,
+        string rawPostingText,
+        string? locationText,
+        string? sourceUrl,
+        string contentHash)
+        => new(
+            Guard.Required(companyName, nameof(CompanyName), 2, 200),
+            Guard.Required(title, nameof(Title), 2, 250),
+            Guard.Required(rawPostingText, nameof(RawPostingText), 100, 200000),
+            NormalizeOptional(locationText, 250),
+            NormalizeOptional(sourceUrl, 1000),
+            Guard.Required(contentHash, nameof(ContentHash), 10, 128));
 
     private static string? NormalizeOptional(string? value, int maxLength)
     {
@@ -93,4 +135,12 @@ public sealed class Opportunity
 
         return trimmed;
     }
+
+    private sealed record OpportunityDetails(
+        string CompanyName,
+        string Title,
+        string RawPostingText,
+        string? LocationText,
+        string? SourceUrl,
+        string ContentHash);
 }

@@ -6,6 +6,7 @@ namespace CareerIntelligence.Application.Abstractions;
 public interface IOpportunityStore
 {
     Task<Opportunity?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken);
+    Task<Opportunity?> FindOtherByContentHashAsync(Guid opportunityId, string contentHash, CancellationToken cancellationToken);
     Task<Opportunity?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task AddAsync(Opportunity opportunity, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);

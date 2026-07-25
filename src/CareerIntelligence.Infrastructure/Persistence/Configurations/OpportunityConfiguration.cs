@@ -18,6 +18,7 @@ public sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opportun
         builder.Property(x => x.ContentHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.HasIndex(x => x.ContentHash).IsUnique();
-        builder.HasOne(x => x.JobEvaluation).WithOne().HasForeignKey<JobEvaluation>(x => x.OpportunityId);
+        builder.Navigation(x => x.Evaluations).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(x => x.Evaluations).WithOne().HasForeignKey(x => x.OpportunityId).OnDelete(DeleteBehavior.Cascade);
     }
 }

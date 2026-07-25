@@ -1,3 +1,4 @@
+using CareerIntelligence.Application.Abstractions;
 using CareerIntelligence.Application.Opportunities;
 using CareerIntelligence.Domain;
 using CareerIntelligence.Infrastructure.Persistence;
@@ -29,13 +30,14 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         await db.Database.MigrateAsync();
 
         var opportunity = CreateOpportunity();
-        opportunity.AttachEvaluation(CreateEvaluation(opportunity.Id), DateTimeOffset.UtcNow);
+        opportunity.AttachEvaluation(CreateEvaluation(opportunity.Id, DateTimeOffset.UtcNow, 80, EvaluationTrigger.InitialSubmission));
         db.Opportunities.Add(opportunity);
         await db.SaveChangesAsync();
 
-        var saved = await db.Opportunities.Include(x => x.JobEvaluation).ThenInclude(x => x!.Findings).SingleAsync();
-        saved.JobEvaluation.Should().NotBeNull();
-        saved.JobEvaluation!.Findings.Should().NotBeEmpty();
+        var saved = await db.Opportunities.Include(x => x.Evaluations).ThenInclude(x => x.Findings).SingleAsync();
+        saved.Evaluations.Should().ContainSingle();
+        saved.CurrentEvaluation.Should().NotBeNull();
+        saved.CurrentEvaluation!.Findings.Should().NotBeEmpty();
     }
 
     [Fact]
@@ -79,7 +81,7 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         var store = new OpportunityStore(db);
         var profileStore = new CareerProfileStore(db);
         var evaluator = new DeterministicOpportunityEvaluator();
-        var submit = new SubmitOpportunityService(store, profileStore, evaluator);
+        var submit = new SubmitOpportunityService(store, profileStore, evaluator, new TestSystemClock(new DateTimeOffset(2026, 07, 25, 13, 0, 0, TimeSpan.Zero)));
 
         var result = await submit.SubmitAsync(
             new SubmitOpportunityRequest(
@@ -97,7 +99,105 @@ public sealed class InfrastructurePersistenceTests : IDisposable
 
         summaries.Should().ContainSingle();
         details.Should().NotBeNull();
-        details!.Findings.Should().NotBeEmpty();
+        details!.CurrentEvaluation.Should().NotBeNull();
+        details.CurrentEvaluation!.Findings.Should().NotBeEmpty();
+        details.EvaluationCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Query_projects_current_evaluation_and_history_order()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+
+        var opportunity = CreateOpportunity();
+        var initial = CreateEvaluation(opportunity.Id, new DateTimeOffset(2026, 07, 24, 12, 0, 0, TimeSpan.Zero), 70, EvaluationTrigger.InitialSubmission);
+        var edited = CreateEvaluation(opportunity.Id, new DateTimeOffset(2026, 07, 25, 12, 0, 0, TimeSpan.Zero), 85, EvaluationTrigger.OpportunityEdited);
+        opportunity.AttachEvaluation(initial);
+        opportunity.AttachEvaluation(edited);
+        db.Opportunities.Add(opportunity);
+        await db.SaveChangesAsync();
+
+        var store = new OpportunityStore(db);
+        var details = await store.GetDetailsAsync(opportunity.Id, CancellationToken.None);
+
+        details.Should().NotBeNull();
+        details!.CurrentEvaluation.Should().NotBeNull();
+        details.CurrentEvaluation!.EvaluationId.Should().Be(edited.Id);
+        details.CurrentEvaluation.Trigger.Should().Be(EvaluationTrigger.OpportunityEdited);
+        details.EvaluationCount.Should().Be(2);
+        details.EvaluationHistory.Select(x => x.EvaluationId).Should().ContainInOrder(edited.Id, initial.Id);
+    }
+
+    [Fact]
+    public async Task Duplicate_detection_ignores_same_opportunity_when_finding_other_by_hash()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+
+        var first = CreateOpportunity();
+        var second = new Opportunity(
+            Guid.NewGuid(),
+            "Contoso",
+            "VP Engineering",
+            new string('y', 120),
+            "Remote",
+            null,
+            OpportunityContentHasher.ComputeHash("Contoso", "VP Engineering", new string('y', 120)),
+            DateTimeOffset.UtcNow);
+
+        db.Opportunities.AddRange(first, second);
+        await db.SaveChangesAsync();
+
+        var store = new OpportunityStore(db);
+
+        var same = await store.FindOtherByContentHashAsync(first.Id, first.ContentHash, CancellationToken.None);
+        var other = await store.FindOtherByContentHashAsync(first.Id, second.ContentHash, CancellationToken.None);
+
+        same.Should().BeNull();
+        other.Should().NotBeNull();
+        other!.Id.Should().Be(second.Id);
+    }
+
+    [Fact]
+    public async Task Existing_initial_create_database_migrates_and_backfills_evaluation_history_columns()
+    {
+        var opportunityId = Guid.NewGuid();
+        var evaluationId = Guid.NewGuid();
+        var profileId = Guid.NewGuid();
+        const string posting = "Remote anywhere in Canada. Lead multiple engineering teams across SaaS and analytics delivery initiatives with executive stakeholders.";
+        var submittedAt = new DateTimeOffset(2026, 07, 20, 12, 0, 0, TimeSpan.Zero);
+        var evaluatedAt = new DateTimeOffset(2026, 07, 21, 12, 0, 0, TimeSpan.Zero);
+
+        await using (var db = CreateContext())
+        {
+            await db.Database.MigrateAsync("20260725175322_InitialCreate");
+
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"INSERT INTO Opportunities (Id, CompanyName, Title, RawPostingText, LocationText, SourceUrl, ContentHash, Status, SubmittedAt, UpdatedAt)
+                   VALUES ({opportunityId}, {"Acme"}, {"Director of Engineering"}, {posting}, {"Remote"}, {"https://example.com/jobs/legacy"}, {"LEGACYHASH0001"}, {"New"}, {submittedAt}, {null});");
+
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"INSERT INTO JobEvaluations (Id, OpportunityId, CareerProfileId, CareerProfileVersion, TotalScore, Recommendation, EvaluatedAt)
+                   VALUES ({evaluationId}, {opportunityId}, {profileId}, {1}, {78}, {"Review"}, {evaluatedAt});");
+        }
+
+        await using (var db = CreateContext())
+        {
+            await db.Database.MigrateAsync();
+
+            var evaluation = await db.JobEvaluations.SingleAsync(x => x.Id == evaluationId);
+            evaluation.Trigger.Should().Be(EvaluationTrigger.InitialSubmission);
+            evaluation.EvaluatorVersion.Should().Be(DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
+
+            var store = new OpportunityStore(db);
+            var details = await store.GetDetailsAsync(opportunityId, CancellationToken.None);
+            details.Should().NotBeNull();
+            details!.EvaluationCount.Should().Be(1);
+            details.CurrentEvaluation.Should().NotBeNull();
+            details.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.InitialSubmission);
+            details.CurrentEvaluation.EvaluatorVersion.Should().Be(DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
+        }
     }
 
     private CareerIntelligenceDbContext CreateContext() => new(_options);
@@ -108,7 +208,7 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         return new Opportunity(Guid.NewGuid(), "Acme", "Director of Engineering", posting, "Remote", null, OpportunityContentHasher.ComputeHash("Acme", "Director of Engineering", posting), DateTimeOffset.UtcNow);
     }
 
-    private static JobEvaluation CreateEvaluation(Guid opportunityId)
+    private static JobEvaluation CreateEvaluation(Guid opportunityId, DateTimeOffset evaluatedAt, int totalScore, EvaluationTrigger trigger)
     {
         var evaluationId = Guid.NewGuid();
         return new JobEvaluation(
@@ -116,10 +216,17 @@ public sealed class InfrastructurePersistenceTests : IDisposable
             opportunityId,
             Guid.NewGuid(),
             1,
-            80,
+            totalScore,
             Recommendation.Apply,
-            DateTimeOffset.UtcNow,
+            evaluatedAt,
+            trigger,
+            DeterministicOpportunityEvaluator.CurrentEvaluatorVersion,
             [new EvaluationFinding(Guid.NewGuid(), evaluationId, FindingType.Strength, "Title", "Leadership match", 20, "director")]);
+    }
+
+    private sealed class TestSystemClock(DateTimeOffset utcNow) : ISystemClock
+    {
+        public DateTimeOffset UtcNow { get; } = utcNow;
     }
 
     public void Dispose()

@@ -74,6 +74,10 @@ body {
     margin: 1rem 0 1.5rem;
 }
 
+.compact-actions {
+    margin: 0;
+}
+
 .posting-box {
     min-height: 18rem;
 }
@@ -81,6 +85,23 @@ body {
 .finding-group,
 .posting-detail {
     margin-top: 1rem;
+}
+
+.history-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.history-table td:last-child {
+    font-weight: 700;
+    color: var(--ci-accent);
+}
+
+.current-history-row {
+    background: rgba(227, 93, 63, 0.08);
 }
 
 .finding-item + .finding-item {

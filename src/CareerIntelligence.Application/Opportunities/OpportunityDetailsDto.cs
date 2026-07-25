@@ -11,6 +11,7 @@ public sealed record OpportunityDetailsDto(
     string? SourceUrl,
     OpportunityStatus Status,
     DateTimeOffset SubmittedAt,
-    Recommendation? Recommendation,
-    int? Score,
-    IReadOnlyList<OpportunityFindingDto> Findings);
+    DateTimeOffset? UpdatedAt,
+    OpportunityEvaluationDetailsDto? CurrentEvaluation,
+    int EvaluationCount,
+    IReadOnlyList<OpportunityEvaluationHistorySummaryDto> EvaluationHistory);
