@@ -15,6 +15,23 @@ Career Intelligence is a deterministic job-opportunity review app for capturing 
 - .NET SDK 10.0.302 in this environment
 - EF Core SQLite packages restored from NuGet
 
+## Package Management
+
+This repository uses central package management via `Directory.Packages.props` for explicit NuGet package versions.
+Framework references remain project-local.
+
+`SQLitePCLRaw.bundle_e_sqlite3` is pinned explicitly because the latest stable EF Core `10.0.x` line still resolves the older vulnerable `2.1.11` bundle transitively.
+
+## Dependency Audit
+
+Use this command to check the current vulnerability state:
+
+```powershell
+dotnet list .\CareerIntelligence.sln package --vulnerable --include-transitive
+```
+
+If `NU1900` appears intermittently, the likely cause is temporary inability to fetch vulnerability metadata from `https://api.nuget.org/v3/index.json`. Package restore and build can still succeed when local packages are already present.
+
 ## Database Setup
 
 The app uses SQLite with the default connection string:
