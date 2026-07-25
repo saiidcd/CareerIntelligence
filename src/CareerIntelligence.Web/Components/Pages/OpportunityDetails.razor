@@ -1,0 +1,135 @@
+@page "/opportunities/{Id:guid}"
+@inject IOpportunityQueryService QueryService
+@inject IChangeOpportunityStatusService ChangeStatusService
+@inject NavigationManager NavigationManager
+@inject ILogger<OpportunityDetails> Logger
+
+<PageTitle>Opportunity Details</PageTitle>
+
+<div class="page-shell">
+    @if (_item is null)
+    {
+        <p>Loading opportunity...</p>
+    }
+    else
+    {
+        <div class="page-header">
+            <div>
+                <p class="eyebrow">@_item.CompanyName</p>
+                <h1>@_item.Title</h1>
+                <p class="lede">@(_item.LocationText ?? "Location not provided")</p>
+            </div>
+            <a class="btn btn-outline-primary" href="/opportunities">Back to list</a>
+        </div>
+
+        @if (_isDuplicateNotice)
+        {
+            <div class="alert alert-info">An identical posting already existed, so you were redirected to the original opportunity.</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <div class="alert alert-danger">@_message</div>
+        }
+
+        <div class="details-grid">
+            <section class="card-surface stat-card">
+                <span class="stat-label">Recommendation</span>
+                <strong>@(_item.Recommendation?.ToString() ?? "Pending")</strong>
+            </section>
+            <section class="card-surface stat-card">
+                <span class="stat-label">Score</span>
+                <strong>@(_item.Score?.ToString() ?? "-")</strong>
+            </section>
+            <section class="card-surface stat-card">
+                <span class="stat-label">Status</span>
+                <strong>@_item.Status</strong>
+            </section>
+            <section class="card-surface stat-card">
+                <span class="stat-label">Submitted</span>
+                <strong>@_item.SubmittedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</strong>
+            </section>
+        </div>
+
+        <div class="action-row">
+            <button class="btn btn-primary" @onclick="() => ChangeStatusAsync(OpportunityStatus.Interested)">Mark Interested</button>
+            <button class="btn btn-outline-secondary" @onclick="() => ChangeStatusAsync(OpportunityStatus.NotInterested)">Mark Not Interested</button>
+            <button class="btn btn-outline-danger" @onclick="() => ChangeStatusAsync(OpportunityStatus.Archived)">Archive</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_item.SourceUrl))
+        {
+            <p><a href="@_item.SourceUrl" target="_blank" rel="noopener noreferrer">Open source posting</a></p>
+        }
+
+        @foreach (var group in _groups)
+        {
+            <section class="card-surface finding-group">
+                <h2>@group.Key</h2>
+                @foreach (var finding in group)
+                {
+                    <article class="finding-item">
+                        <div class="finding-topline">
+                            <strong>@finding.Category</strong>
+                            <span class="impact">@(finding.ScoreImpact >= 0 ? $"+{finding.ScoreImpact}" : finding.ScoreImpact.ToString())</span>
+                        </div>
+                        <p>@finding.Explanation</p>
+                        @if (!string.IsNullOrWhiteSpace(finding.Evidence))
+                        {
+                            <blockquote>@finding.Evidence</blockquote>
+                        }
+                    </article>
+                }
+            </section>
+        }
+
+        <details class="card-surface posting-detail">
+            <summary>Original posting text</summary>
+            <pre>@_item.RawPostingText</pre>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private OpportunityDetailsDto? _item;
+    private List<IGrouping<string, OpportunityFindingDto>> _groups = [];
+    private string? _message;
+    private bool _isDuplicateNotice;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _item = await QueryService.GetByIdAsync(Id, CancellationToken.None);
+        _groups = (_item?.Findings ?? [])
+            .GroupBy(x => x.Type switch
+            {
+                FindingType.Strength => "Strengths",
+                FindingType.Concern => "Concerns",
+                FindingType.Unknown => "Unknowns",
+                FindingType.Exclusion => "Exclusions",
+                _ => "Other"
+            })
+            .ToList();
+
+        _isDuplicateNotice = new Uri(NavigationManager.Uri).Query.Contains("duplicate=1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task ChangeStatusAsync(OpportunityStatus status)
+    {
+        try
+        {
+            await ChangeStatusService.ChangeAsync(Id, status, CancellationToken.None);
+            await OnParametersSetAsync();
+        }
+        catch (ApplicationValidationException ex)
+        {
+            _message = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while changing status for opportunity {OpportunityId}.", Id);
+            _message = "Something went wrong while updating the status. Please try again.";
+        }
+    }
+}

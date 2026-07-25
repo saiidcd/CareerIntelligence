@@ -1,0 +1,69 @@
+@page "/"
+@page "/opportunities"
+@inject IOpportunityQueryService QueryService
+
+<PageTitle>Opportunities</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <p class="eyebrow">Vertical Slice</p>
+            <h1>Opportunities</h1>
+            <p class="lede">Capture a posting, preserve the original text, and review an explainable recommendation.</p>
+        </div>
+        <a class="btn btn-primary" href="/opportunities/new">Add Job Posting</a>
+    </div>
+
+    @if (_items is null)
+    {
+        <p>Loading opportunities...</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="card-surface">
+            <h2>No opportunities yet</h2>
+            <p>Submit the first posting to create the initial evaluation record.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card-surface table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Company</th>
+                        <th>Title</th>
+                        <th>Score</th>
+                        <th>Recommendation</th>
+                        <th>Status</th>
+                        <th>Submitted</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var item in _items)
+                {
+                    <tr>
+                        <td>@item.CompanyName</td>
+                        <td>@item.Title</td>
+                        <td>@(item.Score?.ToString() ?? "-")</td>
+                        <td>@(item.Recommendation?.ToString() ?? "-")</td>
+                        <td>@item.Status</td>
+                        <td>@item.SubmittedAt.LocalDateTime.ToString("yyyy-MM-dd")</td>
+                        <td><a class="btn btn-sm btn-outline-primary" href="@($"/opportunities/{item.Id}")">Details</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<OpportunitySummaryDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _items = await QueryService.GetAllAsync(CancellationToken.None);
+    }
+}

@@ -1,0 +1,92 @@
+@page "/opportunities/new"
+@inject ISubmitOpportunityService SubmitOpportunityService
+@inject NavigationManager NavigationManager
+@inject ILogger<OpportunityNew> Logger
+
+<PageTitle>Add Job Posting</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <p class="eyebrow">Intake</p>
+            <h1>Add Job Posting</h1>
+            <p class="lede">Paste the original posting and supply the key metadata fields. Duplicate submissions will route to the existing record.</p>
+        </div>
+    </div>
+
+    <div class="card-surface">
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <div class="alert alert-danger">@_message</div>
+        }
+
+        <EditForm FormName="opportunity-form" OnSubmit="HandleSubmitAsync">
+            <div class="mb-3">
+                <label class="form-label">Company name</label>
+                <InputText class="form-control" @bind-Value="_form.CompanyName" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Job title</label>
+                <InputText class="form-control" @bind-Value="_form.JobTitle" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Location</label>
+                <InputText class="form-control" @bind-Value="_form.LocationText" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Source URL</label>
+                <InputText class="form-control" @bind-Value="_form.SourceUrl" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Job-posting text</label>
+                <InputTextArea class="form-control posting-box" @bind-Value="_form.RawPostingText" />
+            </div>
+
+            <button class="btn btn-primary" disabled="@_isSubmitting">Submit</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private OpportunityFormModel _form = new();
+    private bool _isSubmitting;
+    private string? _message;
+
+    private async Task HandleSubmitAsync()
+    {
+        _message = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var result = await SubmitOpportunityService.SubmitAsync(
+                new SubmitOpportunityRequest(_form.CompanyName, _form.JobTitle, _form.RawPostingText, _form.LocationText, _form.SourceUrl),
+                CancellationToken.None);
+
+            var suffix = result.IsDuplicate ? "?duplicate=1" : string.Empty;
+            NavigationManager.NavigateTo($"/opportunities/{result.OpportunityId}{suffix}");
+        }
+        catch (ApplicationValidationException ex)
+        {
+            _message = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while submitting an opportunity.");
+            _message = "Something went wrong while saving the opportunity. Please try again.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private sealed class OpportunityFormModel
+    {
+        public string CompanyName { get; set; } = string.Empty;
+        public string JobTitle { get; set; } = string.Empty;
+        public string RawPostingText { get; set; } = string.Empty;
+        public string? LocationText { get; set; }
+        public string? SourceUrl { get; set; }
+    }
+}
