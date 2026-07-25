@@ -1,0 +1,240 @@
+@page "/opportunities/new/review"
+@inject OpportunityExtractionDraftState DraftState
+@inject IExtractJobPostingService ExtractJobPostingService
+@inject ISubmitOpportunityService SubmitOpportunityService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Review Extracted Posting</PageTitle>
+
+<div class="page-shell">
+    @if (!DraftState.HasDraft || DraftState.ReviewDraft is null || DraftState.ExtractionResult is null)
+    {
+        <div class="card-surface">
+            <h1>Draft not available</h1>
+            <p>The extraction draft is stored only in temporary in-memory circuit state. Refreshing the browser or losing the circuit can discard it.</p>
+            <a class="btn btn-primary" href="/opportunities/new">Back to posting</a>
+        </div>
+    }
+    else
+    {
+        <div class="page-header">
+            <div>
+                <p class="eyebrow">Step 2</p>
+                <h1>Review Extracted Details</h1>
+                <p class="lede">Review the deterministic proposal, correct anything that looks off, and then create the opportunity and evaluation.</p>
+            </div>
+        </div>
+
+        <div class="card-surface">
+            @if (!string.IsNullOrWhiteSpace(_message))
+            {
+                <div class="alert alert-danger">@_message</div>
+            }
+
+            <div class="review-meta">
+                <div>
+                    <span class="stat-label">Source URL</span>
+                    <p>@(DraftState.SourceUrl ?? "Not provided")</p>
+                </div>
+                <div>
+                    <span class="stat-label">Posting Length</span>
+                    <p>@DraftState.RawPostingText.Length characters</p>
+                </div>
+            </div>
+
+            <EditForm Model="DraftState.ReviewDraft" OnValidSubmit="HandleCreateAsync">
+                <div class="review-grid">
+                    @FieldBlock("Company Name", DraftState.ExtractionResult.CompanyName, @<InputText class="form-control" @bind-Value="DraftState.ReviewDraft.CompanyName" />)
+                    @FieldBlock("Job Title", DraftState.ExtractionResult.Title, @<InputText class="form-control" @bind-Value="DraftState.ReviewDraft.JobTitle" />)
+                    @FieldBlock("Location", DraftState.ExtractionResult.Location, @<InputText class="form-control" @bind-Value="DraftState.ReviewDraft.LocationText" />)
+                    @FieldBlock("Work Arrangement", DraftState.ExtractionResult.WorkArrangement, @<InputSelect class="form-select" @bind-Value="DraftState.ReviewDraft.WorkArrangement">
+                        <option value="@WorkArrangement.Unknown">Unknown</option>
+                        <option value="@WorkArrangement.Remote">Remote</option>
+                        <option value="@WorkArrangement.Hybrid">Hybrid</option>
+                        <option value="@WorkArrangement.OnSite">On-site</option>
+                    </InputSelect>)
+                    @FieldBlock("Remote Policy", DraftState.ExtractionResult.RemotePolicyText, @<InputTextArea class="form-control compact-textarea" @bind-Value="DraftState.ReviewDraft.RemotePolicyText" />)
+                    @FieldBlock("Compensation Text", DraftState.ExtractionResult.Compensation, @<InputTextArea class="form-control compact-textarea" @bind-Value="DraftState.ReviewDraft.CompensationText" />)
+
+                    <section class="card-surface review-field">
+                        <div class="field-header">
+                            <div>
+                                <label class="form-label">Minimum Base Salary</label>
+                                <p class="confidence-copy">@DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
+                            {
+                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Evidence</p>
+                            }
+                        </div>
+                        <InputNumber class="form-control" @bind-Value="DraftState.ReviewDraft.MinimumBaseSalary" />
+                    </section>
+
+                    <section class="card-surface review-field">
+                        <div class="field-header">
+                            <div>
+                                <label class="form-label">Maximum Base Salary</label>
+                                <p class="confidence-copy">@DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
+                            {
+                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Evidence</p>
+                            }
+                        </div>
+                        <InputNumber class="form-control" @bind-Value="DraftState.ReviewDraft.MaximumBaseSalary" />
+                    </section>
+
+                    <section class="card-surface review-field">
+                        <div class="field-header">
+                            <div>
+                                <label class="form-label">Currency</label>
+                                <p class="confidence-copy">@DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
+                            {
+                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Evidence</p>
+                            }
+                        </div>
+                        <InputText class="form-control" @bind-Value="DraftState.ReviewDraft.CompensationCurrency" />
+                    </section>
+
+                    @FieldBlock("Responsibilities", DraftState.ExtractionResult.Responsibilities, @<InputTextArea class="form-control long-textarea" @bind-Value="DraftState.ReviewDraft.ResponsibilitiesText" />)
+                    @FieldBlock("Required Qualifications", DraftState.ExtractionResult.RequiredQualifications, @<InputTextArea class="form-control long-textarea" @bind-Value="DraftState.ReviewDraft.RequiredQualificationsText" />)
+                    @FieldBlock("Preferred Qualifications", DraftState.ExtractionResult.PreferredQualifications, @<InputTextArea class="form-control long-textarea" @bind-Value="DraftState.ReviewDraft.PreferredQualificationsText" />)
+                </div>
+
+                <div class="action-row">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="BackToPosting">Back to posting</button>
+                    <button type="button" class="btn btn-outline-dark" @onclick="RerunExtractionAsync">Re-run extraction</button>
+                    <button class="btn btn-primary" disabled="@_isSubmitting">Create Opportunity</button>
+                </div>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _isSubmitting;
+    private string? _message;
+
+    private async Task HandleCreateAsync()
+    {
+        _message = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var draft = DraftState.ReviewDraft!;
+            var result = await SubmitOpportunityService.SubmitAsync(
+                new SubmitOpportunityRequest(
+                    draft.CompanyName,
+                    draft.JobTitle,
+                    DraftState.RawPostingText,
+                    draft.LocationText,
+                    DraftState.SourceUrl,
+                    draft.WorkArrangement,
+                    draft.RemotePolicyText,
+                    draft.CompensationText,
+                    draft.MinimumBaseSalary,
+                    draft.MaximumBaseSalary,
+                    draft.CompensationCurrency,
+                    draft.ResponsibilitiesText,
+                    draft.RequiredQualificationsText,
+                    draft.PreferredQualificationsText),
+                CancellationToken.None);
+
+            var suffix = result.IsDuplicate ? "?duplicate=1" : string.Empty;
+            DraftState.Clear();
+            NavigationManager.NavigateTo($"/opportunities/{result.OpportunityId}{suffix}");
+        }
+        catch (NavigationException)
+        {
+            throw;
+        }
+        catch (ApplicationValidationException ex)
+        {
+            _message = ex.Message;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void BackToPosting()
+    {
+        NavigationManager.NavigateTo("/opportunities/new");
+    }
+
+    private void RerunExtractionAsync()
+    {
+        var extraction = ExtractJobPostingService.Extract(DraftState.RawPostingText);
+        DraftState.SetDraft(DraftState.RawPostingText, DraftState.SourceUrl, extraction);
+        _message = "Extraction was refreshed and the proposal was replaced with the latest deterministic results.";
+    }
+
+    private static RenderFragment FieldBlock<T>(string label, ExtractedField<T> field, RenderFragment input) => builder =>
+    {
+        builder.OpenElement(0, "section");
+        builder.AddAttribute(1, "class", "card-surface review-field");
+        builder.OpenElement(2, "div");
+        builder.AddAttribute(3, "class", "field-header");
+        builder.OpenElement(4, "div");
+        builder.OpenElement(5, "label");
+        builder.AddAttribute(6, "class", "form-label");
+        builder.AddContent(7, label);
+        builder.CloseElement();
+        builder.OpenElement(8, "p");
+        builder.AddAttribute(9, "class", "confidence-copy");
+        builder.AddContent(10, DescribeConfidence(field.Confidence));
+        builder.CloseElement();
+        builder.CloseElement();
+        if (!string.IsNullOrWhiteSpace(field.Evidence))
+        {
+            builder.OpenElement(11, "p");
+            builder.AddAttribute(12, "class", "field-evidence");
+            builder.AddContent(13, field.Evidence);
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+        builder.AddContent(14, input);
+        builder.CloseElement();
+    };
+
+    private static RenderFragment FieldBlock(string label, ExtractedCompensation field, RenderFragment input) => builder =>
+    {
+        builder.OpenElement(0, "section");
+        builder.AddAttribute(1, "class", "card-surface review-field");
+        builder.OpenElement(2, "div");
+        builder.AddAttribute(3, "class", "field-header");
+        builder.OpenElement(4, "div");
+        builder.OpenElement(5, "label");
+        builder.AddAttribute(6, "class", "form-label");
+        builder.AddContent(7, label);
+        builder.CloseElement();
+        builder.OpenElement(8, "p");
+        builder.AddAttribute(9, "class", "confidence-copy");
+        builder.AddContent(10, DescribeConfidence(field.Confidence));
+        builder.CloseElement();
+        builder.CloseElement();
+        if (!string.IsNullOrWhiteSpace(field.Evidence))
+        {
+            builder.OpenElement(11, "p");
+            builder.AddAttribute(12, "class", "field-evidence");
+            builder.AddContent(13, field.Evidence);
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+        builder.AddContent(14, input);
+        builder.CloseElement();
+    };
+
+    private static string DescribeConfidence(ExtractionConfidence confidence)
+        => confidence switch
+        {
+            ExtractionConfidence.High => "High confidence",
+            ExtractionConfidence.Medium => "Medium confidence",
+            ExtractionConfidence.Low => "Low confidence",
+            _ => "Not found"
+        };
+}

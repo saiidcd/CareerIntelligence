@@ -47,6 +47,59 @@ body {
     padding: 1.25rem;
 }
 
+.review-meta,
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+}
+
+.review-meta {
+    margin-bottom: 1rem;
+}
+
+.review-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.review-field {
+    padding: 1rem;
+}
+
+.field-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.field-evidence,
+.confidence-copy {
+    margin-bottom: 0;
+}
+
+.field-evidence {
+    max-width: 18rem;
+    font-size: 0.9rem;
+    color: #49626b;
+}
+
+.confidence-copy {
+    font-size: 0.85rem;
+    color: #5f7880;
+}
+
+.compact-textarea {
+    min-height: 6rem;
+}
+
+.long-textarea {
+    min-height: 10rem;
+}
+
 .details-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -85,6 +138,10 @@ body {
 .finding-group,
 .posting-detail {
     margin-top: 1rem;
+}
+
+.structured-summary {
+    margin-bottom: 1rem;
 }
 
 .history-header {
@@ -142,5 +199,9 @@ pre {
     .page-header {
         flex-direction: column;
         align-items: start;
+    }
+
+    .field-header {
+        flex-direction: column;
     }
 }

@@ -14,8 +14,6 @@ public sealed class EditOpportunityService(
         EditOpportunityRequest request,
         CancellationToken cancellationToken)
     {
-        OpportunityRequestValidator.Validate(request.CompanyName, request.JobTitle, request.RawPostingText, request.SourceUrl);
-
         var opportunity = await opportunityStore.GetByIdAsync(opportunityId, cancellationToken);
         if (opportunity is null)
         {
@@ -23,6 +21,22 @@ public sealed class EditOpportunityService(
         }
 
         var hash = OpportunityContentHasher.ComputeHash(request.CompanyName, request.JobTitle, request.RawPostingText);
+        var details = OpportunityRequestValidator.CreateDetailsInput(
+            request.CompanyName,
+            request.JobTitle,
+            request.RawPostingText,
+            request.LocationText,
+            request.SourceUrl,
+            request.WorkArrangement,
+            request.RemotePolicyText,
+            request.CompensationText,
+            request.MinimumBaseSalary,
+            request.MaximumBaseSalary,
+            request.CompensationCurrency,
+            request.ResponsibilitiesText,
+            request.RequiredQualificationsText,
+            request.PreferredQualificationsText,
+            hash);
         var duplicate = await opportunityStore.FindOtherByContentHashAsync(opportunityId, hash, cancellationToken);
         if (duplicate is not null)
         {
@@ -30,14 +44,7 @@ public sealed class EditOpportunityService(
         }
 
         var requiresReevaluation = OpportunityRequestValidator.RequiresReevaluation(opportunity, request);
-        opportunity.UpdateDetails(
-            request.CompanyName,
-            request.JobTitle,
-            request.RawPostingText,
-            request.LocationText,
-            request.SourceUrl,
-            hash,
-            systemClock.UtcNow);
+        opportunity.UpdateDetails(details, systemClock.UtcNow);
 
         Guid? evaluationId = null;
 

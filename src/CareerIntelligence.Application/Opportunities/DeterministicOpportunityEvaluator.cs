@@ -6,7 +6,7 @@ namespace CareerIntelligence.Application.Opportunities;
 
 public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEvaluator
 {
-    public const string CurrentEvaluatorVersion = "deterministic-v1";
+    public const string CurrentEvaluatorVersion = "deterministic-v2";
 
     public JobEvaluation Evaluate(
         Opportunity opportunity,
@@ -17,7 +17,8 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
     {
         var evaluationId = Guid.NewGuid();
         var findings = new List<EvaluationFinding>();
-        var text = OpportunityContentHasher.Normalize($"{opportunity.Title}\n{opportunity.LocationText}\n{opportunity.RawPostingText}");
+        var structuredText = $"{opportunity.ResponsibilitiesText}\n{opportunity.RequiredQualificationsText}\n{opportunity.PreferredQualificationsText}\n{opportunity.RemotePolicyText}\n{opportunity.CompensationText}";
+        var text = OpportunityContentHasher.Normalize($"{opportunity.Title}\n{opportunity.LocationText}\n{structuredText}\n{opportunity.RawPostingText}");
         var title = OpportunityContentHasher.Normalize(opportunity.Title);
         var location = OpportunityContentHasher.Normalize(opportunity.LocationText);
 
@@ -26,8 +27,8 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
         score += EvaluateLeadership(evaluationId, text, findings);
         score += EvaluateDomains(evaluationId, text, profile, findings);
         score += EvaluateCapabilities(evaluationId, text, profile, findings);
-        score += EvaluateLocation(evaluationId, text, location, findings);
-        score += EvaluateCompensation(evaluationId, text, profile, findings);
+        score += EvaluateLocation(evaluationId, opportunity, text, location, findings);
+        score += EvaluateCompensation(evaluationId, opportunity, text, profile, findings);
         score += EvaluateNegativeIndicators(evaluationId, text, findings);
         ApplyHardExclusions(evaluationId, text, profile, findings);
 
@@ -217,36 +218,45 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
         return Math.Clamp(total, -10, 15);
     }
 
-    private static int EvaluateLocation(Guid evaluationId, string text, string location, List<EvaluationFinding> findings)
+    private static int EvaluateLocation(Guid evaluationId, Opportunity opportunity, string text, string location, List<EvaluationFinding> findings)
     {
-        if (ContainsAny(text, ["us residents only", "must reside in the united states", "no canadian applicants"]))
+        var remotePolicy = OpportunityContentHasher.Normalize(opportunity.RemotePolicyText);
+        var combined = OpportunityContentHasher.Normalize($"{text}\n{location}\n{remotePolicy}");
+
+        if (ContainsAny(combined, ["us residents only", "must reside in the united states", "no canadian applicants"]))
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Exclusion, "Location", "The posting explicitly excludes Canadian eligibility.", -30, ExtractEvidence(text, "united states")));
+            findings.Add(CreateFinding(evaluationId, FindingType.Exclusion, "Location", "The posting explicitly excludes Canadian eligibility.", -30, opportunity.RemotePolicyText ?? ExtractEvidence(combined, "united states")));
             return -30;
         }
 
-        if (ContainsAny(text, ["remote anywhere in canada", "remote across canada", "canada remote", "remote - canada", "remote within canada"]))
+        if (opportunity.WorkArrangement == WorkArrangement.Remote
+            && ContainsAny(combined, ["canada", "ontario", "alberta", "british columbia", "canadian"]))
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Strength, "Location", "The role explicitly supports remote work in Canada.", 10, ExtractEvidence(text, "canada")));
+            findings.Add(CreateFinding(evaluationId, FindingType.Strength, "Location", "Structured remote eligibility indicates the role supports remote work in Canada.", 10, opportunity.RemotePolicyText ?? opportunity.LocationText));
             return 10;
         }
 
-        if (Contains(text, "remote"))
+        if (ContainsAny(combined, ["remote anywhere in canada", "remote across canada", "canada remote", "remote - canada", "remote within canada"]))
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Location", "The role is remote, but Canadian eligibility is unclear.", 0, ExtractEvidence(text, "remote")));
+            findings.Add(CreateFinding(evaluationId, FindingType.Strength, "Location", "The role explicitly supports remote work in Canada.", 10, ExtractEvidence(combined, "canada")));
+            return 10;
+        }
+
+        if (opportunity.WorkArrangement == WorkArrangement.Remote || Contains(combined, "remote"))
+        {
+            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Location", "The role is remote, but Canadian eligibility is unclear.", 0, opportunity.RemotePolicyText ?? ExtractEvidence(combined, "remote")));
             return 0;
         }
 
-        var combined = $"{text} {location}";
-        if (ContainsAny(combined, ["hybrid toronto", "hybrid gta", "hybrid ontario", "greater toronto area"]))
+        if (opportunity.WorkArrangement == WorkArrangement.Hybrid || ContainsAny(combined, ["hybrid toronto", "hybrid gta", "hybrid ontario", "greater toronto area"]))
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Location", "The role appears hybrid in Ontario or the GTA.", 0, ExtractEvidence(combined, "hybrid")));
+            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Location", "The role appears hybrid in Ontario or the GTA.", 0, opportunity.RemotePolicyText ?? opportunity.LocationText ?? ExtractEvidence(combined, "hybrid")));
             return 0;
         }
 
-        if (ContainsAny(combined, ["on-site", "onsite", "in office", "new york", "san francisco", "seattle", "chicago", "boston"]))
+        if (opportunity.WorkArrangement == WorkArrangement.OnSite || ContainsAny(combined, ["on-site", "onsite", "in office", "new york", "san francisco", "seattle", "chicago", "boston"]))
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Location", "The role appears on-site or tied to an impractical location.", -20, ExtractEvidence(combined, "site")));
+            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Location", "The role appears on-site or tied to an impractical location.", -20, opportunity.RemotePolicyText ?? opportunity.LocationText ?? ExtractEvidence(combined, "site")));
             return -20;
         }
 
@@ -254,8 +264,13 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
         return 0;
     }
 
-    private static int EvaluateCompensation(Guid evaluationId, string text, CareerProfile profile, List<EvaluationFinding> findings)
+    private static int EvaluateCompensation(Guid evaluationId, Opportunity opportunity, string text, CareerProfile profile, List<EvaluationFinding> findings)
     {
+        if (opportunity.MinimumBaseSalary is not null || opportunity.MaximumBaseSalary is not null || !string.IsNullOrWhiteSpace(opportunity.CompensationText))
+        {
+            return EvaluateStructuredCompensation(evaluationId, opportunity, profile, findings);
+        }
+
         var match = CompensationRegex().Match(text);
         if (!match.Success)
         {
@@ -266,7 +281,7 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
         var currency = match.Groups["currency"].Value.ToUpperInvariant();
         if (currency is not "CAD" and not "$CAD")
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Compensation exists, but the currency is not clearly CAD.", 0, match.Value));
+            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Compensation exists, but the currency is not clearly CAD. Fallback raw-text parsing was used.", 0, match.Value));
             return 0;
         }
 
@@ -277,17 +292,56 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
 
         if (maximum < profile.MinimumBaseSalary)
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Compensation", "The posted maximum salary is below the target threshold.", -15, match.Value));
+            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Compensation", "The posted maximum salary is below the target threshold. Fallback raw-text parsing was used.", -15, match.Value));
             return -15;
         }
 
         if (minimum >= profile.MinimumBaseSalary)
         {
-            findings.Add(CreateFinding(evaluationId, FindingType.Strength, "Compensation", "The posted CAD base salary meets or exceeds the target threshold.", 10, match.Value));
+            findings.Add(CreateFinding(evaluationId, FindingType.Strength, "Compensation", "The posted CAD base salary meets or exceeds the target threshold. Fallback raw-text parsing was used.", 10, match.Value));
             return 10;
         }
 
-        findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Compensation is present, but the minimum does not clearly confirm the target threshold.", 0, match.Value));
+        findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Compensation is present, but the minimum does not clearly confirm the target threshold. Fallback raw-text parsing was used.", 0, match.Value));
+        return 0;
+    }
+
+    private static int EvaluateStructuredCompensation(Guid evaluationId, Opportunity opportunity, CareerProfile profile, List<EvaluationFinding> findings)
+    {
+        var evidence = opportunity.CompensationText ?? opportunity.RemotePolicyText;
+        if (opportunity.MinimumBaseSalary is null && opportunity.MaximumBaseSalary is null)
+        {
+            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Compensation text was captured, but no reliable structured salary amounts were available.", 0, evidence));
+            return 0;
+        }
+
+        if (string.IsNullOrWhiteSpace(opportunity.CompensationCurrency))
+        {
+            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Structured compensation exists, but the currency is unknown, so it was not compared to the CAD threshold.", 0, evidence));
+            return 0;
+        }
+
+        if (!string.Equals(opportunity.CompensationCurrency, "CAD", StringComparison.Ordinal))
+        {
+            findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", $"Structured compensation uses {opportunity.CompensationCurrency}, so it was not compared numerically to the CAD threshold.", 0, evidence));
+            return 0;
+        }
+
+        var minimum = opportunity.MinimumBaseSalary;
+        var maximum = opportunity.MaximumBaseSalary;
+        if (maximum is not null && maximum < profile.MinimumBaseSalary)
+        {
+            findings.Add(CreateFinding(evaluationId, FindingType.Concern, "Compensation", "Structured CAD maximum salary is below the target threshold.", -15, evidence));
+            return -15;
+        }
+
+        if (minimum is not null && minimum >= profile.MinimumBaseSalary)
+        {
+            findings.Add(CreateFinding(evaluationId, FindingType.Strength, "Compensation", "Structured CAD base salary meets or exceeds the target threshold.", 10, evidence));
+            return 10;
+        }
+
+        findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Structured compensation is present, but it does not clearly confirm the target threshold.", 0, evidence));
         return 0;
     }
 

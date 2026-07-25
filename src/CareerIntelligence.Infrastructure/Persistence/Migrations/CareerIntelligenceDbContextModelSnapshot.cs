@@ -147,6 +147,14 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CompensationCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompensationText")
+                        .HasMaxLength(1200)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ContentHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -156,9 +164,31 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("MaximumBaseSalary")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("MinimumBaseSalary")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreferredQualificationsText")
+                        .HasMaxLength(12000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RawPostingText")
                         .IsRequired()
                         .HasMaxLength(200000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RemotePolicyText")
+                        .HasMaxLength(1200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequiredQualificationsText")
+                        .HasMaxLength(12000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResponsibilitiesText")
+                        .HasMaxLength(12000)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SourceUrl")
@@ -179,6 +209,11 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WorkArrangement")
+                        .IsRequired()
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

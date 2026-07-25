@@ -11,9 +11,23 @@ public sealed class SubmitOpportunityService(
 {
     public async Task<SubmitOpportunityResult> SubmitAsync(SubmitOpportunityRequest request, CancellationToken cancellationToken)
     {
-        OpportunityRequestValidator.Validate(request.CompanyName, request.JobTitle, request.RawPostingText, request.SourceUrl);
-
         var hash = OpportunityContentHasher.ComputeHash(request.CompanyName, request.JobTitle, request.RawPostingText);
+        var details = OpportunityRequestValidator.CreateDetailsInput(
+            request.CompanyName,
+            request.JobTitle,
+            request.RawPostingText,
+            request.LocationText,
+            request.SourceUrl,
+            request.WorkArrangement,
+            request.RemotePolicyText,
+            request.CompensationText,
+            request.MinimumBaseSalary,
+            request.MaximumBaseSalary,
+            request.CompensationCurrency,
+            request.ResponsibilitiesText,
+            request.RequiredQualificationsText,
+            request.PreferredQualificationsText,
+            hash);
         var existing = await opportunityStore.FindByContentHashAsync(hash, cancellationToken);
         if (existing is not null)
         {
@@ -32,12 +46,7 @@ public sealed class SubmitOpportunityService(
 
         var opportunity = new Opportunity(
             Guid.NewGuid(),
-            request.CompanyName,
-            request.JobTitle,
-            request.RawPostingText,
-            request.LocationText,
-            request.SourceUrl,
-            hash,
+            details,
             systemClock.UtcNow);
 
         var evaluation = evaluator.Evaluate(

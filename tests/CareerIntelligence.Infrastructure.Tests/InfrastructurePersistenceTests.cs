@@ -11,6 +11,8 @@ namespace CareerIntelligence.Infrastructure.Tests;
 
 public sealed class InfrastructurePersistenceTests : IDisposable
 {
+    private const string LegacyEvaluatorVersion = "deterministic-v1";
+
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<CareerIntelligenceDbContext> _options;
 
@@ -47,7 +49,10 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         await db.Database.MigrateAsync();
 
         var first = CreateOpportunity();
-        var second = new Opportunity(Guid.NewGuid(), "Acme", "Director of Engineering", first.RawPostingText, "Remote", null, first.ContentHash, DateTimeOffset.UtcNow);
+        var second = new Opportunity(
+            Guid.NewGuid(),
+            CreateInput("Acme", "Director of Engineering", first.RawPostingText, "Remote", null, first.ContentHash),
+            DateTimeOffset.UtcNow);
 
         db.Opportunities.Add(first);
         db.Opportunities.Add(second);
@@ -138,12 +143,13 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         var first = CreateOpportunity();
         var second = new Opportunity(
             Guid.NewGuid(),
-            "Contoso",
-            "VP Engineering",
-            new string('y', 120),
-            "Remote",
-            null,
-            OpportunityContentHasher.ComputeHash("Contoso", "VP Engineering", new string('y', 120)),
+            CreateInput(
+                "Contoso",
+                "VP Engineering",
+                new string('y', 120),
+                "Remote",
+                null,
+                OpportunityContentHasher.ComputeHash("Contoso", "VP Engineering", new string('y', 120))),
             DateTimeOffset.UtcNow);
 
         db.Opportunities.AddRange(first, second);
@@ -188,7 +194,7 @@ public sealed class InfrastructurePersistenceTests : IDisposable
 
             var evaluation = await db.JobEvaluations.SingleAsync(x => x.Id == evaluationId);
             evaluation.Trigger.Should().Be(EvaluationTrigger.InitialSubmission);
-            evaluation.EvaluatorVersion.Should().Be(DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
+            evaluation.EvaluatorVersion.Should().Be(LegacyEvaluatorVersion);
 
             var store = new OpportunityStore(db);
             var details = await store.GetDetailsAsync(opportunityId, CancellationToken.None);
@@ -196,7 +202,7 @@ public sealed class InfrastructurePersistenceTests : IDisposable
             details!.EvaluationCount.Should().Be(1);
             details.CurrentEvaluation.Should().NotBeNull();
             details.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.InitialSubmission);
-            details.CurrentEvaluation.EvaluatorVersion.Should().Be(DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
+            details.CurrentEvaluation.EvaluatorVersion.Should().Be(LegacyEvaluatorVersion);
         }
     }
 
@@ -210,12 +216,13 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         var posting = "Remote anywhere in Canada. Lead multiple teams across a healthcare technology SaaS platform with analytics and data platform responsibilities. CAD 210000 - 240000 base.";
         var opportunity = new Opportunity(
             Guid.NewGuid(),
-            "Acme",
-            "Director of Engineering",
-            posting,
-            "Remote",
-            "https://example.com/job",
-            OpportunityContentHasher.ComputeHash("Acme", "Director of Engineering", posting),
+            CreateInput(
+                "Acme",
+                "Director of Engineering",
+                posting,
+                "Remote",
+                "https://example.com/job",
+                OpportunityContentHasher.ComputeHash("Acme", "Director of Engineering", posting)),
             DateTimeOffset.UtcNow.AddDays(-1));
         opportunity.AttachEvaluation(CreateEvaluation(opportunity.Id, DateTimeOffset.UtcNow.AddDays(-1), 80, EvaluationTrigger.InitialSubmission));
 
@@ -255,8 +262,29 @@ public sealed class InfrastructurePersistenceTests : IDisposable
     private static Opportunity CreateOpportunity()
     {
         var posting = new string('x', 120);
-        return new Opportunity(Guid.NewGuid(), "Acme", "Director of Engineering", posting, "Remote", null, OpportunityContentHasher.ComputeHash("Acme", "Director of Engineering", posting), DateTimeOffset.UtcNow);
+        return new Opportunity(
+            Guid.NewGuid(),
+            CreateInput("Acme", "Director of Engineering", posting, "Remote", null, OpportunityContentHasher.ComputeHash("Acme", "Director of Engineering", posting)),
+            DateTimeOffset.UtcNow);
     }
+
+    private static OpportunityDetailsInput CreateInput(string companyName, string title, string rawPostingText, string? locationText, string? sourceUrl, string contentHash)
+        => new(
+            companyName,
+            title,
+            rawPostingText,
+            locationText,
+            sourceUrl,
+            WorkArrangement.Unknown,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            contentHash);
 
     private static JobEvaluation CreateEvaluation(Guid opportunityId, DateTimeOffset evaluatedAt, int totalScore, EvaluationTrigger trigger)
     {

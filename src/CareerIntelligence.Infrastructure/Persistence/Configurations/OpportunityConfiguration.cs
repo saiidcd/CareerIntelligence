@@ -15,6 +15,13 @@ public sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opportun
         builder.Property(x => x.RawPostingText).HasMaxLength(200000).IsRequired();
         builder.Property(x => x.LocationText).HasMaxLength(250);
         builder.Property(x => x.SourceUrl).HasMaxLength(1000);
+        builder.Property(x => x.WorkArrangement).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.RemotePolicyText).HasMaxLength(1200);
+        builder.Property(x => x.CompensationText).HasMaxLength(1200);
+        builder.Property(x => x.CompensationCurrency).HasMaxLength(3);
+        builder.Property(x => x.ResponsibilitiesText).HasMaxLength(12000);
+        builder.Property(x => x.RequiredQualificationsText).HasMaxLength(12000);
+        builder.Property(x => x.PreferredQualificationsText).HasMaxLength(12000);
         builder.Property(x => x.ContentHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.HasIndex(x => x.ContentHash).IsUnique();

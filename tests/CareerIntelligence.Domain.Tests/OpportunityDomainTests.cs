@@ -8,7 +8,7 @@ public sealed class OpportunityDomainTests
     [Fact]
     public void Opportunity_requires_core_fields()
     {
-        var act = () => new Opportunity(Guid.NewGuid(), "", " ", "short", null, null, "hash", DateTimeOffset.UtcNow);
+        var act = () => new Opportunity(Guid.NewGuid(), CreateInput("", " ", "short", null, null, "hash"), DateTimeOffset.UtcNow);
 
         act.Should().Throw<DomainValidationException>();
     }
@@ -98,12 +98,22 @@ public sealed class OpportunityDomainTests
 
         opportunity.ChangeStatus(OpportunityStatus.Interested, submittedAt.AddHours(1));
         opportunity.UpdateDetails(
-            " Contoso ",
-            " Senior Director of Engineering ",
-            new string('y', 120),
-            " Hybrid ",
-            " https://example.com/job ",
-            "ZYXWVUT987654321",
+            CreateInput(
+                " Contoso ",
+                " Senior Director of Engineering ",
+                new string('y', 120),
+                " Hybrid ",
+                " https://example.com/job ",
+                "ZYXWVUT987654321",
+                WorkArrangement.Hybrid,
+                "Hybrid in Toronto",
+                "CAD 200000 - 240000",
+                200000,
+                240000,
+                "CAD",
+                "Lead teams",
+                "10+ years",
+                "Healthtech experience"),
             updatedAt);
 
         opportunity.CompanyName.Should().Be("Contoso");
@@ -111,6 +121,15 @@ public sealed class OpportunityDomainTests
         opportunity.RawPostingText.Should().Be(new string('y', 120));
         opportunity.LocationText.Should().Be("Hybrid");
         opportunity.SourceUrl.Should().Be("https://example.com/job");
+        opportunity.WorkArrangement.Should().Be(WorkArrangement.Hybrid);
+        opportunity.RemotePolicyText.Should().Be("Hybrid in Toronto");
+        opportunity.CompensationText.Should().Be("CAD 200000 - 240000");
+        opportunity.MinimumBaseSalary.Should().Be(200000);
+        opportunity.MaximumBaseSalary.Should().Be(240000);
+        opportunity.CompensationCurrency.Should().Be("CAD");
+        opportunity.ResponsibilitiesText.Should().Be("Lead teams");
+        opportunity.RequiredQualificationsText.Should().Be("10+ years");
+        opportunity.PreferredQualificationsText.Should().Be("Healthtech experience");
         opportunity.ContentHash.Should().Be("ZYXWVUT987654321");
         opportunity.Status.Should().Be(OpportunityStatus.Interested);
         opportunity.UpdatedAt.Should().Be(updatedAt);
@@ -179,7 +198,40 @@ public sealed class OpportunityDomainTests
     }
 
     private static Opportunity CreateOpportunity(DateTimeOffset? submittedAt = null)
-        => new(Guid.NewGuid(), "Acme", "Director of Engineering", new string('x', 120), "Remote", null, "ABCDEF0123456789", submittedAt ?? DateTimeOffset.UtcNow);
+        => new(Guid.NewGuid(), CreateInput("Acme", "Director of Engineering", new string('x', 120), "Remote", null, "ABCDEF0123456789"), submittedAt ?? DateTimeOffset.UtcNow);
+
+    private static OpportunityDetailsInput CreateInput(
+        string companyName,
+        string title,
+        string rawPostingText,
+        string? locationText,
+        string? sourceUrl,
+        string contentHash,
+        WorkArrangement workArrangement = WorkArrangement.Unknown,
+        string? remotePolicyText = null,
+        string? compensationText = null,
+        decimal? minimumBaseSalary = null,
+        decimal? maximumBaseSalary = null,
+        string? compensationCurrency = null,
+        string? responsibilitiesText = null,
+        string? requiredQualificationsText = null,
+        string? preferredQualificationsText = null)
+        => new(
+            companyName,
+            title,
+            rawPostingText,
+            locationText,
+            sourceUrl,
+            workArrangement,
+            remotePolicyText,
+            compensationText,
+            minimumBaseSalary,
+            maximumBaseSalary,
+            compensationCurrency,
+            responsibilitiesText,
+            requiredQualificationsText,
+            preferredQualificationsText,
+            contentHash);
 
     private static JobEvaluation CreateEvaluation(Guid opportunityId, DateTimeOffset evaluatedAt, int totalScore, EvaluationTrigger trigger)
     {

@@ -1,16 +1,16 @@
 @page "/opportunities/new"
-@inject ISubmitOpportunityService SubmitOpportunityService
+@inject IExtractJobPostingService ExtractJobPostingService
+@inject OpportunityExtractionDraftState DraftState
 @inject NavigationManager NavigationManager
-@inject ILogger<OpportunityNew> Logger
 
 <PageTitle>Add Job Posting</PageTitle>
 
 <div class="page-shell">
     <div class="page-header">
         <div>
-            <p class="eyebrow">Intake</p>
-            <h1>Add Job Posting</h1>
-            <p class="lede">Paste the original posting and supply the key metadata fields. Duplicate submissions will route to the existing record.</p>
+            <p class="eyebrow">Step 1</p>
+            <h1>Paste Job Posting</h1>
+            <p class="lede">Paste the original posting text, optionally capture the source URL, and then extract a structured proposal for review before anything is saved.</p>
         </div>
     </div>
 
@@ -20,78 +20,74 @@
             <div class="alert alert-danger">@_message</div>
         }
 
-        <EditForm Model="_form" FormName="opportunity-form" OnSubmit="HandleSubmitAsync">
+        <EditForm Model="_form" OnValidSubmit="HandleExtractAsync">
             <div class="mb-3">
-                <label class="form-label">Company name</label>
-                <InputText class="form-control" @bind-Value="_form.CompanyName" />
+                <label class="form-label" for="source-url">Source URL</label>
+                <InputText id="source-url" class="form-control" @bind-Value="_form.SourceUrl" />
             </div>
             <div class="mb-3">
-                <label class="form-label">Job title</label>
-                <InputText class="form-control" @bind-Value="_form.JobTitle" />
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Location</label>
-                <InputText class="form-control" @bind-Value="_form.LocationText" />
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Source URL</label>
-                <InputText class="form-control" @bind-Value="_form.SourceUrl" />
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Job-posting text</label>
-                <InputTextArea class="form-control posting-box" @bind-Value="_form.RawPostingText" />
+                <label class="form-label" for="raw-posting">Job-posting text</label>
+                <InputTextArea id="raw-posting" class="form-control posting-box" @bind-Value="_form.RawPostingText" />
+                <div class="form-text">At least 100 characters. The original text is preserved unchanged when you confirm.</div>
             </div>
 
-            <button class="btn btn-primary" disabled="@_isSubmitting">Submit</button>
+            <button class="btn btn-primary" disabled="@_isSubmitting">Extract Details</button>
         </EditForm>
     </div>
 </div>
 
 @code {
-    [SupplyParameterFromForm(FormName = "opportunity-form")]
-    private OpportunityFormModel _form { get; set; } = new();
+    private PastePostingForm _form = new();
     private bool _isSubmitting;
     private string? _message;
 
-    private async Task HandleSubmitAsync()
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrWhiteSpace(DraftState.RawPostingText))
+        {
+            _form.RawPostingText = DraftState.RawPostingText;
+            _form.SourceUrl = DraftState.SourceUrl;
+        }
+    }
+
+    private Task HandleExtractAsync()
     {
         _message = null;
         _isSubmitting = true;
 
         try
         {
-            var result = await SubmitOpportunityService.SubmitAsync(
-                new SubmitOpportunityRequest(_form.CompanyName, _form.JobTitle, _form.RawPostingText, _form.LocationText, _form.SourceUrl),
-                CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(_form.RawPostingText) || _form.RawPostingText.Trim().Length < 100)
+            {
+                throw new ApplicationValidationException("Job-posting text must be at least 100 characters.");
+            }
 
-            var suffix = result.IsDuplicate ? "?duplicate=1" : string.Empty;
-            NavigationManager.NavigateTo($"/opportunities/{result.OpportunityId}{suffix}");
-        }
-        catch (NavigationException)
-        {
-            throw;
+            if (!string.IsNullOrWhiteSpace(_form.SourceUrl)
+                && (!Uri.TryCreate(_form.SourceUrl, UriKind.Absolute, out var uri)
+                    || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
+            {
+                throw new ApplicationValidationException("Source URL must be an absolute HTTP or HTTPS URL.");
+            }
+
+            var extraction = ExtractJobPostingService.Extract(_form.RawPostingText);
+            DraftState.SetDraft(_form.RawPostingText, _form.SourceUrl, extraction);
+            NavigationManager.NavigateTo("/opportunities/new/review");
         }
         catch (ApplicationValidationException ex)
         {
             _message = ex.Message;
         }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Unexpected failure while submitting an opportunity.");
-            _message = "Something went wrong while saving the opportunity. Please try again.";
-        }
         finally
         {
             _isSubmitting = false;
         }
+
+        return Task.CompletedTask;
     }
 
-    private sealed class OpportunityFormModel
+    private sealed class PastePostingForm
     {
-        public string CompanyName { get; set; } = string.Empty;
-        public string JobTitle { get; set; } = string.Empty;
         public string RawPostingText { get; set; } = string.Empty;
-        public string? LocationText { get; set; }
         public string? SourceUrl { get; set; }
     }
 }

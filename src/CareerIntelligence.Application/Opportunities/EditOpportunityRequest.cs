@@ -1,3 +1,5 @@
+using CareerIntelligence.Domain;
+
 namespace CareerIntelligence.Application.Opportunities;
 
 public sealed record EditOpportunityRequest(
@@ -5,4 +7,13 @@ public sealed record EditOpportunityRequest(
     string JobTitle,
     string RawPostingText,
     string? LocationText,
-    string? SourceUrl);
+    string? SourceUrl,
+    WorkArrangement WorkArrangement = WorkArrangement.Unknown,
+    string? RemotePolicyText = null,
+    string? CompensationText = null,
+    decimal? MinimumBaseSalary = null,
+    decimal? MaximumBaseSalary = null,
+    string? CompensationCurrency = null,
+    string? ResponsibilitiesText = null,
+    string? RequiredQualificationsText = null,
+    string? PreferredQualificationsText = null);

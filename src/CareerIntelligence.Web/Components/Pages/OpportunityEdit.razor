@@ -49,12 +49,53 @@
                     <InputText class="form-control" @bind-Value="_form.LocationText" />
                 </div>
                 <div class="mb-3">
+                    <label class="form-label">Work arrangement</label>
+                    <InputSelect class="form-select" @bind-Value="_form.WorkArrangement">
+                        <option value="@WorkArrangement.Unknown">Unknown</option>
+                        <option value="@WorkArrangement.Remote">Remote</option>
+                        <option value="@WorkArrangement.Hybrid">Hybrid</option>
+                        <option value="@WorkArrangement.OnSite">On-site</option>
+                    </InputSelect>
+                </div>
+                <div class="mb-3">
                     <label class="form-label">Source URL</label>
                     <InputText class="form-control" @bind-Value="_form.SourceUrl" />
                 </div>
                 <div class="mb-3">
+                    <label class="form-label">Remote policy</label>
+                    <InputTextArea class="form-control compact-textarea" @bind-Value="_form.RemotePolicyText" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Compensation text</label>
+                    <InputTextArea class="form-control compact-textarea" @bind-Value="_form.CompensationText" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Minimum base salary</label>
+                    <InputNumber class="form-control" @bind-Value="_form.MinimumBaseSalary" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Maximum base salary</label>
+                    <InputNumber class="form-control" @bind-Value="_form.MaximumBaseSalary" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Currency</label>
+                    <InputText class="form-control" @bind-Value="_form.CompensationCurrency" />
+                </div>
+                <div class="mb-3">
                     <label class="form-label">Job-posting text</label>
                     <InputTextArea class="form-control posting-box" @bind-Value="_form.RawPostingText" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Responsibilities</label>
+                    <InputTextArea class="form-control long-textarea" @bind-Value="_form.ResponsibilitiesText" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Required qualifications</label>
+                    <InputTextArea class="form-control long-textarea" @bind-Value="_form.RequiredQualificationsText" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Preferred qualifications</label>
+                    <InputTextArea class="form-control long-textarea" @bind-Value="_form.PreferredQualificationsText" />
                 </div>
 
                 <button class="btn btn-primary" disabled="@_isSubmitting">Save Changes</button>
@@ -66,8 +107,7 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    [SupplyParameterFromForm(FormName = "opportunity-edit-form")]
-    private OpportunityEditFormModel _form { get; set; } = new();
+    private OpportunityEditFormModel _form = new();
     private bool _isLoading = true;
     private bool _isSubmitting;
     private bool _notFound;
@@ -99,6 +139,15 @@
                 JobTitle = details.Title,
                 LocationText = details.LocationText,
                 SourceUrl = details.SourceUrl,
+                WorkArrangement = details.WorkArrangement,
+                RemotePolicyText = details.RemotePolicyText,
+                CompensationText = details.CompensationText,
+                MinimumBaseSalary = details.MinimumBaseSalary,
+                MaximumBaseSalary = details.MaximumBaseSalary,
+                CompensationCurrency = details.CompensationCurrency,
+                ResponsibilitiesText = details.ResponsibilitiesText,
+                RequiredQualificationsText = details.RequiredQualificationsText,
+                PreferredQualificationsText = details.PreferredQualificationsText,
                 RawPostingText = details.RawPostingText
             };
         }
@@ -115,7 +164,21 @@
         {
             var result = await EditOpportunityService.EditAsync(
                 Id,
-                new EditOpportunityRequest(_form.CompanyName, _form.JobTitle, _form.RawPostingText, _form.LocationText, _form.SourceUrl),
+                new EditOpportunityRequest(
+                    _form.CompanyName,
+                    _form.JobTitle,
+                    _form.RawPostingText,
+                    _form.LocationText,
+                    _form.SourceUrl,
+                    _form.WorkArrangement,
+                    _form.RemotePolicyText,
+                    _form.CompensationText,
+                    _form.MinimumBaseSalary,
+                    _form.MaximumBaseSalary,
+                    _form.CompensationCurrency,
+                    _form.ResponsibilitiesText,
+                    _form.RequiredQualificationsText,
+                    _form.PreferredQualificationsText),
                 CancellationToken.None);
 
             if (result.Outcome == EditOpportunityOutcome.NotFound)
@@ -159,5 +222,14 @@
         public string RawPostingText { get; set; } = string.Empty;
         public string? LocationText { get; set; }
         public string? SourceUrl { get; set; }
+        public WorkArrangement WorkArrangement { get; set; } = WorkArrangement.Unknown;
+        public string? RemotePolicyText { get; set; }
+        public string? CompensationText { get; set; }
+        public decimal? MinimumBaseSalary { get; set; }
+        public decimal? MaximumBaseSalary { get; set; }
+        public string? CompensationCurrency { get; set; }
+        public string? ResponsibilitiesText { get; set; }
+        public string? RequiredQualificationsText { get; set; }
+        public string? PreferredQualificationsText { get; set; }
     }
 }

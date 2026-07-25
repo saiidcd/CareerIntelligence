@@ -4,7 +4,9 @@ Career Intelligence is a deterministic job-opportunity review app for capturing 
 
 ## Current Vertical Slice
 
-- Submit a job posting with company, title, location, optional source URL, and raw posting text
+- Paste a raw job posting, optionally add a source URL, and run deterministic extraction
+- Review extracted company, title, location, work arrangement, compensation, and qualifications before submission
+- Confirm corrected values as the authoritative normalized opportunity data
 - Normalize and hash submissions to detect duplicates
 - Evaluate a posting against a seeded career profile without LLMs or external APIs
 - Persist opportunities, evaluations, and findings in SQLite
@@ -53,6 +55,14 @@ dotnet ef database update --project .\src\CareerIntelligence.Infrastructure\Care
 
 Existing databases created from `InitialCreate` should be updated with `dotnet ef database update` so the new `EvaluatorVersion`, `Trigger`, and non-unique history index are applied.
 
+The latest migration for the structured extraction slice is:
+
+```powershell
+dotnet ef migrations add AddStructuredJobPostingFields --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj
+```
+
+Existing databases created before this slice should be updated so `WorkArrangement` backfills to `Unknown` and the new structured opportunity fields are added without rewriting historical evaluations.
+
 ## Launch
 
 ```powershell
@@ -60,6 +70,29 @@ dotnet run --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 ```
 
 Open `/opportunities` after launch.
+
+## Submission Workflow
+
+The primary opportunity-creation flow is now route-based:
+
+- `/opportunities/new`
+- `/opportunities/new/review`
+
+Step 1 collects:
+
+- raw posting text, required, minimum 100 characters
+- source URL, optional, HTTP or HTTPS only
+
+Step 2 shows deterministic extraction proposals with restrained confidence labels:
+
+- `High confidence`
+- `Medium confidence`
+- `Low confidence`
+- `Not found`
+
+The review form is authoritative. Users can correct or complete any field before the opportunity is created. Confidence belongs only to the extraction proposal and is not stored as confirmed domain data.
+
+Extraction draft state is kept in a scoped in-memory Blazor service per interactive server circuit. Refreshing the browser or losing the circuit can discard an unsubmitted draft.
 
 ## Tests
 
@@ -70,7 +103,7 @@ dotnet test .\CareerIntelligence.sln
 ## Architecture Overview
 
 - `CareerIntelligence.Domain`: aggregates, enums, validation, and content hashing
-- `CareerIntelligence.Application`: deterministic evaluator plus submit, query, edit, re-evaluation, and status services
+- `CareerIntelligence.Application`: deterministic extractor and evaluator plus submit, query, edit, re-evaluation, and status services
 - `CareerIntelligence.Infrastructure`: EF Core, SQLite, migrations, seeding, and persistence implementations
 - `CareerIntelligence.Web`: Blazor interactive server UI
 
@@ -80,6 +113,15 @@ dotnet test .\CareerIntelligence.sln
 - `InitialSubmission`, `OpportunityEdited`, and `ManualReevaluation` are stored explicitly as evaluation triggers.
 - Evaluation history is immutable; the current evaluation is the newest one by evaluation timestamp, with ID as the tie-breaker.
 - Editing only the source URL updates the opportunity record but does not trigger a fresh evaluation.
+- New evaluations created by this slice use evaluator version `deterministic-v2`.
+- Historical evaluations keep their original stored evaluator version.
+
+## Deterministic Extraction
+
+- Extraction is deterministic, explainable, and has no database, network, clock, or UI dependency.
+- Evidence excerpts are bounded and copied from the posting so the review screen can explain why a value was proposed.
+- Structured fields such as work arrangement, compensation, responsibilities, and qualifications are used by the evaluator when they are more reliable than re-parsing raw text.
+- LLM-backed extraction is intentionally deferred. See [docs/future-extraction-provider-chain.md](/D:/Personal/Career%20Intelligence/docs/future-extraction-provider-chain.md).
 
 ## Deferred Features
 

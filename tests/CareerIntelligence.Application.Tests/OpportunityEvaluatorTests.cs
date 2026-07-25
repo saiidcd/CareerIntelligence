@@ -254,7 +254,25 @@ public sealed class OpportunityEvaluatorTests
             DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
 
     private static Opportunity CreateOpportunity(string title, string posting, DateTimeOffset? submittedAt = null)
-        => new(Guid.NewGuid(), "Acme", title, posting.PadRight(120, '.'), "Remote", null, OpportunityContentHasher.ComputeHash("Acme", title, posting.PadRight(120, '.')), submittedAt ?? DateTimeOffset.UtcNow);
+        => new(
+            Guid.NewGuid(),
+            new OpportunityDetailsInput(
+                "Acme",
+                title,
+                posting.PadRight(120, '.'),
+                "Remote",
+                null,
+                WorkArrangement.Unknown,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                OpportunityContentHasher.ComputeHash("Acme", title, posting.PadRight(120, '.'))),
+            submittedAt ?? DateTimeOffset.UtcNow);
 
     private static CareerProfile CreateProfile()
     {

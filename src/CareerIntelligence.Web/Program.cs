@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using CareerIntelligence.Infrastructure;
 using CareerIntelligence.Infrastructure.Persistence;
 using CareerIntelligence.Web.Components;
+using CareerIntelligence.Web.Workflow;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +19,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath));
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<OpportunityExtractionDraftState>();
 builder.Services.AddExceptionHandler(options => { });
 builder.Services.AddProblemDetails();
 

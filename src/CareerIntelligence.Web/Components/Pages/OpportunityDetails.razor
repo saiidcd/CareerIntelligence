@@ -85,6 +85,49 @@
             <p><a href="@_item.SourceUrl" target="_blank" rel="noopener noreferrer">Open source posting</a></p>
         }
 
+        <section class="card-surface structured-summary">
+            <h2>Structured Summary</h2>
+            <div class="summary-grid">
+                <div>
+                    <span class="stat-label">Work Arrangement</span>
+                    <p>@_item.WorkArrangement</p>
+                </div>
+                <div>
+                    <span class="stat-label">Compensation</span>
+                    <p>@(_item.CompensationText ?? "Not provided")</p>
+                </div>
+                <div>
+                    <span class="stat-label">Minimum Base Salary</span>
+                    <p>@(_item.MinimumBaseSalary?.ToString("0") ?? "Not provided")</p>
+                </div>
+                <div>
+                    <span class="stat-label">Maximum Base Salary</span>
+                    <p>@(_item.MaximumBaseSalary?.ToString("0") ?? "Not provided")</p>
+                </div>
+                <div>
+                    <span class="stat-label">Currency</span>
+                    <p>@(_item.CompensationCurrency ?? "Unknown")</p>
+                </div>
+            </div>
+
+            <details class="posting-detail">
+                <summary>Remote policy</summary>
+                <p>@(_item.RemotePolicyText ?? "Not provided")</p>
+            </details>
+            <details class="posting-detail">
+                <summary>Responsibilities</summary>
+                <pre>@(_item.ResponsibilitiesText ?? "Not provided")</pre>
+            </details>
+            <details class="posting-detail">
+                <summary>Required qualifications</summary>
+                <pre>@(_item.RequiredQualificationsText ?? "Not provided")</pre>
+            </details>
+            <details class="posting-detail">
+                <summary>Preferred qualifications</summary>
+                <pre>@(_item.PreferredQualificationsText ?? "Not provided")</pre>
+            </details>
+        </section>
+
         @if (_item.CurrentEvaluation is not null)
         {
             @foreach (var group in _groups)
