@@ -20,7 +20,7 @@
             <div class="alert alert-danger">@_message</div>
         }
 
-        <EditForm FormName="opportunity-form" OnSubmit="HandleSubmitAsync">
+        <EditForm Model="_form" FormName="opportunity-form" OnSubmit="HandleSubmitAsync">
             <div class="mb-3">
                 <label class="form-label">Company name</label>
                 <InputText class="form-control" @bind-Value="_form.CompanyName" />
@@ -48,7 +48,8 @@
 </div>
 
 @code {
-    private OpportunityFormModel _form = new();
+    [SupplyParameterFromForm(FormName = "opportunity-form")]
+    private OpportunityFormModel _form { get; set; } = new();
     private bool _isSubmitting;
     private string? _message;
 
@@ -65,6 +66,10 @@
 
             var suffix = result.IsDuplicate ? "?duplicate=1" : string.Empty;
             NavigationManager.NavigateTo($"/opportunities/{result.OpportunityId}{suffix}");
+        }
+        catch (NavigationException)
+        {
+            throw;
         }
         catch (ApplicationValidationException ex)
         {

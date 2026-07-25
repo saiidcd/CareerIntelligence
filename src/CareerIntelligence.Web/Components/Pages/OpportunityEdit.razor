@@ -35,7 +35,7 @@
                 <div class="alert alert-danger">@_message</div>
             }
 
-            <EditForm FormName="opportunity-edit-form" OnSubmit="HandleSubmitAsync">
+            <EditForm Model="_form" FormName="opportunity-edit-form" OnSubmit="HandleSubmitAsync">
                 <div class="mb-3">
                     <label class="form-label">Company name</label>
                     <InputText class="form-control" @bind-Value="_form.CompanyName" />
@@ -66,7 +66,8 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    private OpportunityEditFormModel _form = new();
+    [SupplyParameterFromForm(FormName = "opportunity-edit-form")]
+    private OpportunityEditFormModel _form { get; set; } = new();
     private bool _isLoading = true;
     private bool _isSubmitting;
     private bool _notFound;
@@ -86,14 +87,22 @@
         }
 
         _notFound = false;
-        _form = new OpportunityEditFormModel
+        if (string.IsNullOrWhiteSpace(_form.CompanyName)
+            && string.IsNullOrWhiteSpace(_form.JobTitle)
+            && string.IsNullOrWhiteSpace(_form.RawPostingText)
+            && string.IsNullOrWhiteSpace(_form.LocationText)
+            && string.IsNullOrWhiteSpace(_form.SourceUrl))
         {
-            CompanyName = details.CompanyName,
-            JobTitle = details.Title,
-            LocationText = details.LocationText,
-            SourceUrl = details.SourceUrl,
-            RawPostingText = details.RawPostingText
-        };
+            _form = new OpportunityEditFormModel
+            {
+                CompanyName = details.CompanyName,
+                JobTitle = details.Title,
+                LocationText = details.LocationText,
+                SourceUrl = details.SourceUrl,
+                RawPostingText = details.RawPostingText
+            };
+        }
+
         _isLoading = false;
     }
 
@@ -123,6 +132,10 @@
 
             var suffix = result.ReevaluationCreated ? "?edited=1&reevaluated=1" : "?edited=1";
             NavigationManager.NavigateTo($"/opportunities/{Id}{suffix}");
+        }
+        catch (NavigationException)
+        {
+            throw;
         }
         catch (ApplicationValidationException ex)
         {
