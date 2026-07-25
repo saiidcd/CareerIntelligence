@@ -26,6 +26,15 @@ public sealed class OpportunityStore(CareerIntelligenceDbContext dbContext) : IO
     public Task AddAsync(Opportunity opportunity, CancellationToken cancellationToken)
         => dbContext.Opportunities.AddAsync(opportunity, cancellationToken).AsTask();
 
+    public void TrackNewEvaluation(JobEvaluation evaluation)
+    {
+        dbContext.Entry(evaluation).State = EntityState.Added;
+        foreach (var finding in evaluation.Findings)
+        {
+            dbContext.Entry(finding).State = EntityState.Added;
+        }
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
         => SaveChangesInternalAsync(cancellationToken);
 

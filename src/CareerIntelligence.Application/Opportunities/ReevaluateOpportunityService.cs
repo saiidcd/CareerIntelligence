@@ -27,6 +27,7 @@ public sealed class ReevaluateOpportunityService(
             EvaluationTrigger.ManualReevaluation,
             DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
         opportunity.AttachEvaluation(evaluation);
+        opportunityStore.TrackNewEvaluation(evaluation);
 
         await opportunityStore.SaveChangesAsync(cancellationToken);
 

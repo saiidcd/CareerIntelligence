@@ -9,6 +9,7 @@ public interface IOpportunityStore
     Task<Opportunity?> FindOtherByContentHashAsync(Guid opportunityId, string contentHash, CancellationToken cancellationToken);
     Task<Opportunity?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task AddAsync(Opportunity opportunity, CancellationToken cancellationToken);
+    void TrackNewEvaluation(JobEvaluation evaluation);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task<IApplicationTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<OpportunitySummaryDto>> GetAllSummariesAsync(CancellationToken cancellationToken);

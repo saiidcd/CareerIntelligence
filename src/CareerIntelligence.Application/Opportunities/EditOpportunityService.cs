@@ -53,6 +53,7 @@ public sealed class EditOpportunityService(
                 EvaluationTrigger.OpportunityEdited,
                 DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
             opportunity.AttachEvaluation(evaluation);
+            opportunityStore.TrackNewEvaluation(evaluation);
             evaluationId = evaluation.Id;
         }
 

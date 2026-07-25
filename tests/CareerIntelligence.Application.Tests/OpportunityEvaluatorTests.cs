@@ -143,6 +143,7 @@ public sealed class OpportunityEvaluatorTests
         result.Outcome.Should().Be(EditOpportunityOutcome.Success);
         result.ReevaluationCreated.Should().BeTrue();
         opportunity.Evaluations.Should().HaveCount(2);
+        store.TrackedNewEvaluations.Should().ContainSingle();
         opportunity.CurrentEvaluation.Should().NotBeNull();
         opportunity.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.OpportunityEdited);
         opportunity.CurrentEvaluation.EvaluatedAt.Should().Be(updatedTimestamp);
@@ -224,6 +225,7 @@ public sealed class OpportunityEvaluatorTests
 
         result.Outcome.Should().Be(ReevaluateOpportunityOutcome.Success);
         opportunity.Evaluations.Should().HaveCount(2);
+        store.TrackedNewEvaluations.Should().ContainSingle();
         opportunity.CurrentEvaluation.Should().NotBeNull();
         opportunity.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.ManualReevaluation);
         opportunity.CurrentEvaluation.EvaluatedAt.Should().Be(manualTimestamp);
@@ -329,6 +331,7 @@ public sealed class OpportunityEvaluatorTests
         public Opportunity? ExistingOtherByHash { get; set; }
         public Opportunity? ExistingById { get; set; }
         public Opportunity? Added { get; private set; }
+        public List<JobEvaluation> TrackedNewEvaluations { get; } = [];
 
         public Task AddAsync(Opportunity opportunity, CancellationToken cancellationToken)
         {
@@ -336,6 +339,7 @@ public sealed class OpportunityEvaluatorTests
             ExistingById = opportunity;
             return Task.CompletedTask;
         }
+        public void TrackNewEvaluation(JobEvaluation evaluation) => TrackedNewEvaluations.Add(evaluation);
         public Task<IApplicationTransaction> BeginTransactionAsync(CancellationToken cancellationToken) => Task.FromResult<IApplicationTransaction>(new FakeTransaction());
         public Task<Opportunity?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) => Task.FromResult(ExistingByHash);
         public Task<Opportunity?> FindOtherByContentHashAsync(Guid opportunityId, string contentHash, CancellationToken cancellationToken) => Task.FromResult(ExistingOtherByHash);

@@ -200,6 +200,56 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Editing_location_adds_new_evaluation_without_concurrency_failure()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+        db.CareerProfiles.Add(CareerProfileSeed.Create());
+
+        var posting = "Remote anywhere in Canada. Lead multiple teams across a healthcare technology SaaS platform with analytics and data platform responsibilities. CAD 210000 - 240000 base.";
+        var opportunity = new Opportunity(
+            Guid.NewGuid(),
+            "Acme",
+            "Director of Engineering",
+            posting,
+            "Remote",
+            "https://example.com/job",
+            OpportunityContentHasher.ComputeHash("Acme", "Director of Engineering", posting),
+            DateTimeOffset.UtcNow.AddDays(-1));
+        opportunity.AttachEvaluation(CreateEvaluation(opportunity.Id, DateTimeOffset.UtcNow.AddDays(-1), 80, EvaluationTrigger.InitialSubmission));
+
+        db.Opportunities.Add(opportunity);
+        await db.SaveChangesAsync();
+
+        var store = new OpportunityStore(db);
+        var profileStore = new CareerProfileStore(db);
+        var service = new EditOpportunityService(
+            store,
+            profileStore,
+            new DeterministicOpportunityEvaluator(),
+            new TestSystemClock(DateTimeOffset.UtcNow));
+
+        var result = await service.EditAsync(
+            opportunity.Id,
+            new EditOpportunityRequest(
+                opportunity.CompanyName,
+                opportunity.Title,
+                opportunity.RawPostingText,
+                "Hybrid Toronto",
+                opportunity.SourceUrl),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(EditOpportunityOutcome.Success);
+        result.ReevaluationCreated.Should().BeTrue();
+
+        var saved = await db.Opportunities.Include(x => x.Evaluations).ThenInclude(x => x.Findings).SingleAsync(x => x.Id == opportunity.Id);
+        saved.LocationText.Should().Be("Hybrid Toronto");
+        saved.Evaluations.Should().HaveCount(2);
+        saved.CurrentEvaluation.Should().NotBeNull();
+        saved.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.OpportunityEdited);
+    }
+
     private CareerIntelligenceDbContext CreateContext() => new(_options);
 
     private static Opportunity CreateOpportunity()
@@ -212,7 +262,7 @@ public sealed class InfrastructurePersistenceTests : IDisposable
     {
         var evaluationId = Guid.NewGuid();
         return new JobEvaluation(
-            Guid.NewGuid(),
+            evaluationId,
             opportunityId,
             Guid.NewGuid(),
             1,
