@@ -6,6 +6,7 @@
 - `CareerIntelligence.Application` owns use-case orchestration, deterministic evaluation, DTOs, and service contracts.
 - `CareerIntelligence.Infrastructure` owns EF Core, SQLite, persistence, migrations, and seeded profile data.
 - `CareerIntelligence.Web` owns the Blazor UI and user-facing interaction flow.
+- Provider-specific AI registration stays in the host/composition layer, while extraction contracts remain provider-neutral in Application.
 
 ## Dependency Direction
 
@@ -32,16 +33,21 @@
 ## Extraction Flow
 
 1. The user pastes raw posting text and optionally provides a source URL.
-2. `IExtractJobPostingService` validates the raw text and delegates to `IJobPostingExtractor`.
-3. `DeterministicJobPostingExtractor` produces extracted fields, confidence, and evidence.
-4. A scoped workflow-state service keeps the draft proposal between `/opportunities/new` and `/opportunities/new/review`.
-5. The user edits the proposed values and confirms submission.
-6. The application validates the confirmed values, detects duplicates, creates the `Opportunity`, and appends a deterministic evaluation.
+2. `IExtractJobPostingService` validates the raw text and delegates to `IJobPostingExtractionProvider`.
+3. `CompositeJobPostingExtractionProvider` runs deterministic extraction first.
+4. Weak fields are selected from the deterministic result based on configurable confidence thresholds.
+5. If enabled and available, `LlmJobPostingExtractionProvider` is asked only for those weak fields.
+6. Results are merged conservatively so deterministic high-confidence values are preserved.
+7. A scoped workflow-state service keeps the draft proposal between `/opportunities/new` and `/opportunities/new/review`.
+8. The user edits the proposed values and confirms submission.
+9. The application validates the confirmed values, detects duplicates, creates the `Opportunity`, and appends a deterministic evaluation.
 
-## Deferred Extraction Provider Chain
+## Extraction Provider Chain
 
-The intended long-term provider chain is documented in [future-extraction-provider-chain.md](/D:/Personal/Career%20Intelligence/docs/future-extraction-provider-chain.md):
+The provider chain is documented in [future-extraction-provider-chain.md](/D:/Personal/Career%20Intelligence/docs/future-extraction-provider-chain.md):
 
 - Deterministic extraction
+- Weak-field selection
 - Optional LLM fallback
+- Conservative merge
 - User confirmation

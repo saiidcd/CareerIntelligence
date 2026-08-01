@@ -7,16 +7,18 @@ public sealed class OpportunityExtractionDraftState
 {
     public string RawPostingText { get; private set; } = string.Empty;
     public string? SourceUrl { get; private set; }
-    public JobPostingExtractionResult? ExtractionResult { get; private set; }
+    public JobPostingExtractionOutcome? ExtractionOutcome { get; private set; }
+    public JobPostingExtractionResult? ExtractionResult => ExtractionOutcome?.Result;
     public OpportunityReviewDraft? ReviewDraft { get; private set; }
 
     public bool HasDraft => !string.IsNullOrWhiteSpace(RawPostingText) && ReviewDraft is not null;
 
-    public void SetDraft(string rawPostingText, string? sourceUrl, JobPostingExtractionResult extractionResult)
+    public void SetDraft(string rawPostingText, string? sourceUrl, JobPostingExtractionOutcome extractionOutcome)
     {
         RawPostingText = rawPostingText;
         SourceUrl = sourceUrl;
-        ExtractionResult = extractionResult;
+        ExtractionOutcome = extractionOutcome;
+        var extractionResult = extractionOutcome.Result;
         ReviewDraft = new OpportunityReviewDraft
         {
             CompanyName = extractionResult.CompanyName.Value ?? string.Empty,
@@ -44,7 +46,7 @@ public sealed class OpportunityExtractionDraftState
     {
         RawPostingText = string.Empty;
         SourceUrl = null;
-        ExtractionResult = null;
+        ExtractionOutcome = null;
         ReviewDraft = null;
     }
 }

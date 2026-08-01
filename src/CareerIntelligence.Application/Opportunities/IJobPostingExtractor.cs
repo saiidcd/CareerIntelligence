@@ -1,6 +1,5 @@
 namespace CareerIntelligence.Application.Opportunities;
 
-public interface IJobPostingExtractor
+public interface IDeterministicJobPostingExtractionProvider : IJobPostingExtractionProvider
 {
-    JobPostingExtractionResult Extract(string rawPostingText);
 }

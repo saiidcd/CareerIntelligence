@@ -1,10 +1,15 @@
 namespace CareerIntelligence.Application.Opportunities;
 
-public sealed class ExtractJobPostingService(IJobPostingExtractor extractor) : IExtractJobPostingService
+public sealed class ExtractJobPostingService(IJobPostingExtractionProvider extractionProvider) : IExtractJobPostingService
 {
-    public JobPostingExtractionResult Extract(string rawPostingText)
+    public async Task<JobPostingExtractionOutcome> ExtractAsync(string rawPostingText, CancellationToken cancellationToken)
     {
         OpportunityRequestValidator.ValidateRawPostingText(rawPostingText);
-        return extractor.Extract(rawPostingText);
+
+        var outcome = await extractionProvider.ExtractAsync(
+            new JobPostingExtractionRequest(rawPostingText),
+            cancellationToken);
+
+        return outcome;
     }
 }

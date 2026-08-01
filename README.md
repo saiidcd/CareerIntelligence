@@ -1,14 +1,15 @@
 # Career Intelligence
 
-Career Intelligence is a deterministic job-opportunity review app for capturing a job posting, preserving the raw text, evaluating it against a seeded leadership profile, and surfacing an explainable recommendation in a Blazor UI.
+Career Intelligence is a job-opportunity review app for capturing a posting, preserving the raw text, evaluating it against a seeded leadership profile, and surfacing an explainable recommendation in a Blazor UI. Extraction stays deterministic-first, with an optional AI fallback for missing or weak fields during review.
 
 ## Current Vertical Slice
 
 - Paste a raw job posting, optionally add a source URL, and run deterministic extraction
+- Optionally enable AI-assisted fallback for missing or low-confidence extraction fields
 - Review extracted company, title, location, work arrangement, compensation, and qualifications before submission
 - Confirm corrected values as the authoritative normalized opportunity data
 - Normalize and hash submissions to detect duplicates
-- Evaluate a posting against a seeded career profile without LLMs or external APIs
+- Evaluate a posting against a seeded career profile without using AI during scoring or final confirmation
 - Persist opportunities, evaluations, and findings in SQLite
 - Browse opportunities, review detailed findings, and change status in the UI
 - Edit an existing opportunity and automatically create a new deterministic evaluation when meaningful fields change
@@ -83,16 +84,81 @@ Step 1 collects:
 - raw posting text, required, minimum 100 characters
 - source URL, optional, HTTP or HTTPS only
 
-Step 2 shows deterministic extraction proposals with restrained confidence labels:
+Step 2 shows extraction proposals with restrained confidence labels:
 
 - `High confidence`
 - `Medium confidence`
 - `Low confidence`
 - `Not found`
 
+The review page also shows proposal sources in a restrained format:
+
+- `Deterministic`
+- `AI-assisted`
+- `Not found`
+
 The review form is authoritative. Users can correct or complete any field before the opportunity is created. Confidence belongs only to the extraction proposal and is not stored as confirmed domain data.
 
 Extraction draft state is kept in a scoped in-memory Blazor service per interactive server circuit. Refreshing the browser or losing the circuit can discard an unsubmitted draft.
+
+## Optional AI Fallback
+
+The extraction chain is:
+
+```text
+Deterministic extraction
+        |
+Weak-field selection
+        |
+Optional AI extraction
+        |
+Conservative merge
+        |
+User confirmation
+```
+
+Principle: `AI proposes; the user confirms.`
+
+Behavior:
+
+- Deterministic extraction always runs first.
+- AI fallback is requested only for missing or low-confidence fields by default.
+- Deterministic high-confidence values are never replaced automatically.
+- If AI is disabled, missing, times out, or returns invalid output, the app shows deterministic results and remains usable.
+- Final submission and later re-evaluation do not call the AI provider.
+
+## AI Configuration
+
+AI fallback is disabled by default and the app starts normally with no AI credentials.
+
+Example configuration:
+
+```json
+{
+  "AI": {
+    "Extraction": {
+      "Enabled": false,
+      "Provider": "OpenAI",
+      "Model": "",
+      "MinimumFallbackConfidence": "Medium",
+      "RequestTimeout": "00:00:20"
+    }
+  }
+}
+```
+
+Use environment variables or .NET user secrets for credentials. Do not commit API keys.
+
+Example local-development commands:
+
+```powershell
+dotnet user-secrets init --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+dotnet user-secrets set "OpenAI:ApiKey" "your-api-key" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+dotnet user-secrets set "AI:Extraction:Enabled" "true" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+dotnet user-secrets set "AI:Extraction:Model" "gpt-5-mini" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+```
+
+If AI is enabled but incomplete or unavailable, the app falls back to deterministic extraction and shows a friendly warning instead of a stack trace.
 
 ## Tests
 
@@ -116,12 +182,20 @@ dotnet test .\CareerIntelligence.sln
 - New evaluations created by this slice use evaluator version `deterministic-v2`.
 - Historical evaluations keep their original stored evaluator version.
 
-## Deterministic Extraction
+## Extraction Notes
 
 - Extraction is deterministic, explainable, and has no database, network, clock, or UI dependency.
 - Evidence excerpts are bounded and copied from the posting so the review screen can explain why a value was proposed.
 - Structured fields such as work arrangement, compensation, responsibilities, and qualifications are used by the evaluator when they are more reliable than re-parsing raw text.
-- LLM-backed extraction is intentionally deferred. See [docs/future-extraction-provider-chain.md](/D:/Personal/Career%20Intelligence/docs/future-extraction-provider-chain.md).
+- AI-backed extraction is optional, requests only weak fields, and merges conservatively into the review proposal.
+
+## Privacy and Logging
+
+- Raw job postings are not logged routinely.
+- Prompt content is not logged routinely.
+- API keys are never stored in source control and must not be logged.
+- Job postings are sent to the configured AI provider only when AI fallback is enabled.
+- Tests use fakes and do not require live AI credentials.
 
 ## Deferred Features
 

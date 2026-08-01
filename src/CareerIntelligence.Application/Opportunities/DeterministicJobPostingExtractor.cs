@@ -5,8 +5,10 @@ using CareerIntelligence.Domain;
 
 namespace CareerIntelligence.Application.Opportunities;
 
-public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtractor
+public sealed partial class DeterministicJobPostingExtractor : IDeterministicJobPostingExtractionProvider
 {
+    public string ProviderName => "Deterministic";
+
     private static readonly string[] ResponsibilityHeadings =
     [
         "responsibilities",
@@ -42,7 +44,20 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
         "assets"
     ];
 
-    public JobPostingExtractionResult Extract(string rawPostingText)
+    public Task<JobPostingExtractionOutcome> ExtractAsync(
+        JobPostingExtractionRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var result = ExtractCore(request.RawPostingText).FilterToRequestedFields(request.RequestedFields);
+        return Task.FromResult(new JobPostingExtractionOutcome(result, false, false, []));
+    }
+
+    public JobPostingExtractionResult Extract(string rawPostingText) => ExtractCore(rawPostingText);
+
+    internal JobPostingExtractionResult ExtractCore(string rawPostingText)
     {
         var normalized = NormalizeForAnalysis(rawPostingText);
         var lines = normalized.Split('\n');
@@ -177,10 +192,10 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
                 continue;
             }
 
-            return new ExtractedField<string>(text.Trim(), ExtractionConfidence.High, BoundEvidence(text));
+            return new ExtractedField<string>(text.Trim(), ExtractionConfidence.High, ExtractionSource.Deterministic, BoundEvidence(text));
         }
 
-        return new ExtractedField<string>(null, ExtractionConfidence.None, null);
+        return new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null);
     }
 
     private static ExtractedField<string> ExtractCompany(string[] lines, string normalized)
@@ -190,14 +205,14 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
             var match = CompanyLabelRegex().Match(line);
             if (match.Success)
             {
-                return new ExtractedField<string>(match.Groups["value"].Value.Trim(), ExtractionConfidence.High, BoundEvidence(line));
+                return new ExtractedField<string>(match.Groups["value"].Value.Trim(), ExtractionConfidence.High, ExtractionSource.Deterministic, BoundEvidence(line));
             }
         }
 
         var atMatch = AtCompanyRegex().Match(normalized);
         if (atMatch.Success)
         {
-            return new ExtractedField<string>(atMatch.Groups["company"].Value.Trim().TrimEnd(','), ExtractionConfidence.Medium, BoundEvidence(atMatch.Value));
+            return new ExtractedField<string>(atMatch.Groups["company"].Value.Trim().TrimEnd(','), ExtractionConfidence.Medium, ExtractionSource.Deterministic, BoundEvidence(atMatch.Value));
         }
 
         foreach (var line in lines.Take(5))
@@ -208,11 +223,11 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
                 && !LooksLikeTitleSentence(line)
                 && !PlatformNames.Contains(line.Trim(), StringComparer.OrdinalIgnoreCase))
             {
-                return new ExtractedField<string>(line.Trim(), ExtractionConfidence.Low, BoundEvidence(line));
+                return new ExtractedField<string>(line.Trim(), ExtractionConfidence.Low, ExtractionSource.Deterministic, BoundEvidence(line));
             }
         }
 
-        return new ExtractedField<string>(null, ExtractionConfidence.None, null);
+        return new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null);
     }
 
     private static ExtractedField<string> ExtractTitle(string[] lines)
@@ -222,7 +237,7 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
             var labelMatch = TitleLabelRegex().Match(line);
             if (labelMatch.Success)
             {
-                return new ExtractedField<string>(labelMatch.Groups["value"].Value.Trim(), ExtractionConfidence.High, BoundEvidence(line));
+                return new ExtractedField<string>(labelMatch.Groups["value"].Value.Trim(), ExtractionConfidence.High, ExtractionSource.Deterministic, BoundEvidence(line));
             }
         }
 
@@ -258,10 +273,10 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
                 continue;
             }
 
-            return new ExtractedField<string>(trimmed, ExtractionConfidence.Medium, BoundEvidence(trimmed));
+            return new ExtractedField<string>(trimmed, ExtractionConfidence.Medium, ExtractionSource.Deterministic, BoundEvidence(trimmed));
         }
 
-        return new ExtractedField<string>(null, ExtractionConfidence.None, null);
+        return new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null);
     }
 
     private static ExtractedField<string> ExtractLocation(string[] lines, string normalized)
@@ -271,14 +286,14 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
             var labelMatch = LocationLabelRegex().Match(line);
             if (labelMatch.Success)
             {
-                return new ExtractedField<string>(labelMatch.Groups["value"].Value.Trim(), ExtractionConfidence.High, BoundEvidence(line));
+                return new ExtractedField<string>(labelMatch.Groups["value"].Value.Trim(), ExtractionConfidence.High, ExtractionSource.Deterministic, BoundEvidence(line));
             }
         }
 
         var remoteCountryMatch = RemoteCountryRegex().Match(normalized);
         if (remoteCountryMatch.Success)
         {
-            return new ExtractedField<string>(remoteCountryMatch.Value.Trim(), ExtractionConfidence.Medium, BoundEvidence(remoteCountryMatch.Value));
+            return new ExtractedField<string>(remoteCountryMatch.Value.Trim(), ExtractionConfidence.Medium, ExtractionSource.Deterministic, BoundEvidence(remoteCountryMatch.Value));
         }
 
         foreach (var line in lines.Take(12))
@@ -286,11 +301,11 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
             var cityProvinceMatch = CityProvinceRegex().Match(line);
             if (cityProvinceMatch.Success)
             {
-                return new ExtractedField<string>(cityProvinceMatch.Value.Trim(), ExtractionConfidence.Medium, BoundEvidence(line));
+                return new ExtractedField<string>(cityProvinceMatch.Value.Trim(), ExtractionConfidence.Medium, ExtractionSource.Deterministic, BoundEvidence(line));
             }
         }
 
-        return new ExtractedField<string>(null, ExtractionConfidence.None, null);
+        return new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null);
     }
 
     private static ExtractedField<WorkArrangement> ExtractWorkArrangement(string normalized)
@@ -308,12 +323,12 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
 
         if (matches.Count == 0)
         {
-            return new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.None, null);
+            return new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.None, ExtractionSource.None, null);
         }
 
         if (matches.Select(x => x.Arrangement).Distinct().Count() > 1)
         {
-            return new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.Low, BoundEvidence(matches[0].Evidence));
+            return new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.Low, ExtractionSource.Deterministic, BoundEvidence(matches[0].Evidence));
         }
 
         var match = matches[0];
@@ -326,8 +341,8 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
         };
 
         return confidence == ExtractionConfidence.None
-            ? new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.None, null)
-            : new ExtractedField<WorkArrangement>(match.Arrangement, confidence, BoundEvidence(match.Evidence));
+            ? new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.None, ExtractionSource.None, null)
+            : new ExtractedField<WorkArrangement>(match.Arrangement, confidence, ExtractionSource.Deterministic, BoundEvidence(match.Evidence));
     }
 
     private static ExtractedField<string> ExtractRemotePolicy(string normalized)
@@ -335,11 +350,11 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
         var match = RemotePolicyRegex().Match(normalized);
         if (!match.Success)
         {
-            return new ExtractedField<string>(null, ExtractionConfidence.None, null);
+            return new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null);
         }
 
         var value = match.Value.Trim();
-        return new ExtractedField<string>(value, ExtractionConfidence.Medium, BoundEvidence(value));
+        return new ExtractedField<string>(value, ExtractionConfidence.Medium, ExtractionSource.Deterministic, BoundEvidence(value));
     }
 
     private static ExtractedCompensation ExtractCompensation(string normalized)
@@ -359,7 +374,7 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
 
         if (match is null || !match.Match.Success)
         {
-            return new ExtractedCompensation(null, null, null, null, ExtractionConfidence.None, null);
+            return new ExtractedCompensation(null, null, null, null, ExtractionConfidence.None, ExtractionSource.None, null);
         }
 
         var evidence = BoundEvidence(match.Context);
@@ -369,10 +384,10 @@ public sealed partial class DeterministicJobPostingExtractor : IJobPostingExtrac
 
         if (string.IsNullOrWhiteSpace(currency))
         {
-            return new ExtractedCompensation(match.Match.Value.Trim(), minimum, maximum, null, ExtractionConfidence.Low, evidence);
+            return new ExtractedCompensation(match.Match.Value.Trim(), minimum, maximum, null, ExtractionConfidence.Low, ExtractionSource.Deterministic, evidence);
         }
 
-        return new ExtractedCompensation(match.Match.Value.Trim(), minimum, maximum, currency, ExtractionConfidence.High, evidence);
+        return new ExtractedCompensation(match.Match.Value.Trim(), minimum, maximum, currency, ExtractionConfidence.High, ExtractionSource.Deterministic, evidence);
     }
 
     private static int ScoreCompensationMatch(string text)

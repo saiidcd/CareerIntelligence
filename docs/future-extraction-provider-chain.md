@@ -1,21 +1,33 @@
-# Future Extraction Provider Chain
+# Extraction Provider Chain
 
-This slice intentionally stops at deterministic extraction plus user confirmation.
+This slice implements a deterministic-first provider chain with optional AI fallback.
 
-Planned future provider chain:
+Provider chain:
 
 ```text
 Deterministic extraction
-        ↓
+        |
+Weak-field selection
+        |
 Optional LLM fallback
-        ↓
+        |
+Conservative merge
+        |
 User confirmation
 ```
 
 Design intent:
 
 - deterministic extraction remains the first pass because it is cheap, explainable, and testable
-- an eventual LLM fallback may fill in gaps only when deterministic rules are missing or low confidence
+- weak fields are selected from missing or low-confidence results, with compensation treated as a unit
+- the optional LLM fallback proposes only the requested weak fields
+- deterministic high-confidence values are never replaced automatically
+- the merge remains conservative so AI does not appear more authoritative than deterministic evidence
 - user confirmation remains authoritative even if future extraction providers disagree
+- if AI is disabled, misconfigured, unavailable, or invalid, deterministic results remain usable
 
-This repository does not currently implement the LLM fallback stage.
+Principle:
+
+```text
+AI proposes; the user confirms.
+```

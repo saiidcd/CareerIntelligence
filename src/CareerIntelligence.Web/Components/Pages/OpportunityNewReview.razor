@@ -26,6 +26,14 @@
         </div>
 
         <div class="card-surface">
+            @if (DraftState.ExtractionOutcome?.Warnings.Count > 0)
+            {
+                @foreach (var warning in DraftState.ExtractionOutcome.Warnings)
+                {
+                    <div class="alert alert-warning">@warning.Message</div>
+                }
+            }
+
             @if (!string.IsNullOrWhiteSpace(_message))
             {
                 <div class="alert alert-danger">@_message</div>
@@ -60,7 +68,7 @@
                         <div class="field-header">
                             <div>
                                 <label class="form-label">Minimum Base Salary</label>
-                                <p class="confidence-copy">@DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
                             </div>
                             @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
                             {
@@ -74,7 +82,7 @@
                         <div class="field-header">
                             <div>
                                 <label class="form-label">Maximum Base Salary</label>
-                                <p class="confidence-copy">@DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
                             </div>
                             @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
                             {
@@ -88,7 +96,7 @@
                         <div class="field-header">
                             <div>
                                 <label class="form-label">Currency</label>
-                                <p class="confidence-copy">@DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
                             </div>
                             @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
                             {
@@ -105,7 +113,7 @@
 
                 <div class="action-row">
                     <button type="button" class="btn btn-outline-secondary" @onclick="BackToPosting">Back to posting</button>
-                    <button type="button" class="btn btn-outline-dark" @onclick="RerunExtractionAsync">Re-run extraction</button>
+                    <button type="button" class="btn btn-outline-dark" disabled="@_isRefreshingExtraction" @onclick="RerunExtractionAsync">@(_isRefreshingExtraction ? "Refreshing..." : "Re-run extraction")</button>
                     <button class="btn btn-primary" disabled="@_isSubmitting">Create Opportunity</button>
                 </div>
             </EditForm>
@@ -115,6 +123,7 @@
 
 @code {
     private bool _isSubmitting;
+    private bool _isRefreshingExtraction;
     private string? _message;
 
     private async Task HandleCreateAsync()
@@ -166,11 +175,21 @@
         NavigationManager.NavigateTo("/opportunities/new");
     }
 
-    private void RerunExtractionAsync()
+    private async Task RerunExtractionAsync()
     {
-        var extraction = ExtractJobPostingService.Extract(DraftState.RawPostingText);
-        DraftState.SetDraft(DraftState.RawPostingText, DraftState.SourceUrl, extraction);
-        _message = "Extraction was refreshed and the proposal was replaced with the latest deterministic results.";
+        _isRefreshingExtraction = true;
+        _message = null;
+
+        try
+        {
+            var extraction = await ExtractJobPostingService.ExtractAsync(DraftState.RawPostingText, CancellationToken.None);
+            DraftState.SetDraft(DraftState.RawPostingText, DraftState.SourceUrl, extraction);
+            _message = "Extraction was refreshed and the proposal was replaced with the latest results.";
+        }
+        finally
+        {
+            _isRefreshingExtraction = false;
+        }
     }
 
     private static RenderFragment FieldBlock<T>(string label, ExtractedField<T> field, RenderFragment input) => builder =>
@@ -186,7 +205,7 @@
         builder.CloseElement();
         builder.OpenElement(8, "p");
         builder.AddAttribute(9, "class", "confidence-copy");
-        builder.AddContent(10, DescribeConfidence(field.Confidence));
+        builder.AddContent(10, $"{DescribeSource(field.Source)} | {DescribeConfidence(field.Confidence)}");
         builder.CloseElement();
         builder.CloseElement();
         if (!string.IsNullOrWhiteSpace(field.Evidence))
@@ -214,7 +233,7 @@
         builder.CloseElement();
         builder.OpenElement(8, "p");
         builder.AddAttribute(9, "class", "confidence-copy");
-        builder.AddContent(10, DescribeConfidence(field.Confidence));
+        builder.AddContent(10, $"{DescribeSource(field.Source)} | {DescribeConfidence(field.Confidence)}");
         builder.CloseElement();
         builder.CloseElement();
         if (!string.IsNullOrWhiteSpace(field.Evidence))
@@ -235,6 +254,14 @@
             ExtractionConfidence.High => "High confidence",
             ExtractionConfidence.Medium => "Medium confidence",
             ExtractionConfidence.Low => "Low confidence",
+            _ => "Not found"
+        };
+
+    private static string DescribeSource(ExtractionSource source)
+        => source switch
+        {
+            ExtractionSource.Deterministic => "Deterministic",
+            ExtractionSource.ArtificialIntelligence => "AI-assisted",
             _ => "Not found"
         };
 }

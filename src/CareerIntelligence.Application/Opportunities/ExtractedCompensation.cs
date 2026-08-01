@@ -6,4 +6,5 @@ public sealed record ExtractedCompensation(
     decimal? MaximumBaseSalary,
     string? Currency,
     ExtractionConfidence Confidence,
+    ExtractionSource Source,
     string? Evidence);

@@ -2,5 +2,5 @@ namespace CareerIntelligence.Application.Opportunities;
 
 public interface IExtractJobPostingService
 {
-    JobPostingExtractionResult Extract(string rawPostingText);
+    Task<JobPostingExtractionOutcome> ExtractAsync(string rawPostingText, CancellationToken cancellationToken);
 }

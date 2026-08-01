@@ -31,7 +31,7 @@
                 <div class="form-text">At least 100 characters. The original text is preserved unchanged when you confirm.</div>
             </div>
 
-            <button class="btn btn-primary" disabled="@_isSubmitting">Extract Details</button>
+            <button class="btn btn-primary" disabled="@_isSubmitting">@(_isSubmitting ? "Extracting..." : "Extract Details")</button>
         </EditForm>
     </div>
 </div>
@@ -50,7 +50,7 @@
         }
     }
 
-    private Task HandleExtractAsync()
+    private async Task HandleExtractAsync()
     {
         _message = null;
         _isSubmitting = true;
@@ -69,7 +69,7 @@
                 throw new ApplicationValidationException("Source URL must be an absolute HTTP or HTTPS URL.");
             }
 
-            var extraction = ExtractJobPostingService.Extract(_form.RawPostingText);
+            var extraction = await ExtractJobPostingService.ExtractAsync(_form.RawPostingText, CancellationToken.None);
             DraftState.SetDraft(_form.RawPostingText, _form.SourceUrl, extraction);
             NavigationManager.NavigateTo("/opportunities/new/review");
         }
@@ -82,7 +82,6 @@
             _isSubmitting = false;
         }
 
-        return Task.CompletedTask;
     }
 
     private sealed class PastePostingForm
