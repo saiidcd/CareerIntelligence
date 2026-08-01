@@ -5,6 +5,7 @@ Career Intelligence is a job-opportunity review app for capturing a posting, pre
 ## Current Vertical Slice
 
 - Paste a raw job posting, optionally add a source URL, and run deterministic extraction
+- Submit a public job-posting URL and retrieve public page content safely before running extraction
 - Optionally enable AI-assisted fallback for missing or low-confidence extraction fields
 - Review extracted company, title, location, work arrangement, compensation, and qualifications before submission
 - Confirm corrected values as the authoritative normalized opportunity data
@@ -79,10 +80,19 @@ The primary opportunity-creation flow is now route-based:
 - `/opportunities/new`
 - `/opportunities/new/review`
 
-Step 1 collects:
+Step 1 supports two ingestion modes:
+
+- `Paste job posting`
+- `Enter public job URL`
+
+Paste mode collects:
 
 - raw posting text, required, minimum 100 characters
 - source URL, optional, HTTP or HTTPS only
+
+URL mode collects:
+
+- a public job-posting URL, required, HTTP or HTTPS only
 
 Step 2 shows extraction proposals with restrained confidence labels:
 
@@ -100,6 +110,13 @@ The review page also shows proposal sources in a restrained format:
 The review form is authoritative. Users can correct or complete any field before the opportunity is created. Confidence belongs only to the extraction proposal and is not stored as confirmed domain data.
 
 Extraction draft state is kept in a scoped in-memory Blazor service per interactive server circuit. Refreshing the browser or losing the circuit can discard an unsubmitted draft.
+
+When URL ingestion succeeds, the review step also shows:
+
+- that the draft came from a URL
+- the final redirected URL when it differs from the submitted URL
+- whether the page content came from structured job data, main content, heuristic content, or plain text
+- non-blocking retrieval warnings
 
 ## Optional AI Fallback
 
@@ -186,6 +203,111 @@ OpenAI API usage is billed separately from ChatGPT subscriptions such as ChatGPT
 
 If AI is enabled but incomplete or unavailable, the app falls back to deterministic extraction and shows a friendly warning instead of a stack trace.
 
+## Public URL Ingestion
+
+Public job-page retrieval is optional and does not replace pasted-text ingestion.
+
+Workflow:
+
+```text
+Public URL
+    |
+Safe retrieval
+    |
+Structured-data or HTML extraction
+    |
+Existing extraction provider chain
+    |
+User confirmation
+```
+
+Supported public page types in this slice include ordinary company careers pages and public ATS-hosted postings when they can be retrieved without authentication or browser-only rendering.
+
+Supported response types:
+
+- `text/html`
+- `application/xhtml+xml`
+- `text/plain`
+
+Not supported in this slice:
+
+- PDF retrieval
+- authenticated page retrieval
+- browser-rendered JavaScript execution
+- LinkedIn scraping
+- anti-bot bypasses
+- headless browsers
+
+If a page cannot be retrieved cleanly, the UI keeps the entered URL, stays on `/opportunities/new`, and shows a paste-text fallback message.
+
+### Retrieval Limits
+
+Default retrieval configuration:
+
+```json
+{
+  "JobPageRetrieval": {
+    "TimeoutSeconds": 15,
+    "MaximumResponseBytes": 2000000,
+    "MaximumRedirects": 5,
+    "MinimumExtractedTextLength": 100
+  }
+}
+```
+
+The app:
+
+- follows redirects only up to the configured limit
+- revalidates every redirect target
+- stops reading when the response exceeds the configured byte limit
+- rejects unsupported content types
+- never stores raw HTML in the database
+
+### SSRF Protections
+
+URL retrieval is treated as security-sensitive.
+
+The app accepts only public `http` and `https` URLs and rejects:
+
+- `file:`
+- `ftp:`
+- `data:`
+- `javascript:`
+- `mailto:`
+- embedded credentials
+
+Before each request, including redirects, hostname resolution is validated to block:
+
+- loopback addresses
+- private IPv4 ranges
+- link-local ranges
+- multicast ranges
+- unspecified addresses
+- private and link-local IPv6 ranges
+- localhost aliases
+- well-known metadata destinations such as `169.254.169.254`
+
+### Structured and HTML Extraction
+
+The app first inspects JSON-LD blocks for schema.org `JobPosting` data. When usable structured data is found, it is normalized into readable posting text and still passed through the existing deterministic-plus-optional-AI extraction chain. Structured metadata is never treated as user-confirmed opportunity data.
+
+If usable `JobPosting` structured data is absent, the app extracts readable text from the retrieved HTML. It ignores obvious site chrome such as scripts, styles, navigation, footers, cookie banners, sign-in controls, and related-job sections, then preserves headings, paragraphs, and list items where possible.
+
+### Dynamic, Login-Gated, and LinkedIn Pages
+
+The application retrieves only public page content. It does not bypass authentication, bot protection, or browser-only rendering.
+
+If a page is:
+
+- login-gated
+- challenge-protected
+- dynamically rendered with little server-side content
+- incomplete as a public posting
+
+the app returns a friendly fallback and asks the user to paste the posting text instead.
+
+For LinkedIn URLs specifically, the app attempts only ordinary unauthenticated HTTP retrieval. It does not add cookies, credentials, browser emulation, or anti-bot bypasses.
+
 ## Tests
 
 ```powershell
@@ -221,6 +343,9 @@ dotnet test .\CareerIntelligence.sln
 - Prompt content is not logged routinely.
 - API keys are never stored in source control and must not be logged.
 - Job postings are sent to the configured AI provider only when AI fallback is enabled.
+- Retrieved raw HTML is not persisted and is not logged routinely.
+- Routine logs prefer sanitized URLs without query strings or fragments.
+- DNS safety failures are logged categorically rather than with detailed resolver output.
 - Tests use fakes and do not require live AI credentials.
 
 ## Deferred Features

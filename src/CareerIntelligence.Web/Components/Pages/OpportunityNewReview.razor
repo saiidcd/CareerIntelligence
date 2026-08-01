@@ -41,14 +41,44 @@
 
             <div class="review-meta">
                 <div>
-                    <span class="stat-label">Source URL</span>
-                    <p>@(DraftState.SourceUrl ?? "Not provided")</p>
+                    <span class="stat-label">Submitted by</span>
+                    <p>@DescribeIngestionMethod(DraftState.IngestionSummary.Method)</p>
                 </div>
                 <div>
                     <span class="stat-label">Posting Length</span>
                     <p>@DraftState.RawPostingText.Length characters</p>
                 </div>
             </div>
+
+            <div class="review-meta">
+                <div>
+                    <span class="stat-label">Source URL</span>
+                    <p>@(DraftState.IngestionSummary.SubmittedUrl ?? DraftState.SourceUrl ?? "Not provided")</p>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(DraftState.IngestionSummary.FinalUrl)
+                    && !string.Equals(DraftState.IngestionSummary.FinalUrl, DraftState.IngestionSummary.SubmittedUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    <div>
+                        <span class="stat-label">Final URL</span>
+                        <p>@DraftState.IngestionSummary.FinalUrl</p>
+                    </div>
+                }
+                @if (DraftState.IngestionSummary.Method == OpportunityIngestionMethod.JobUrl)
+                {
+                    <div>
+                        <span class="stat-label">Content Source</span>
+                        <p>@DescribeContentSource(DraftState.IngestionSummary.ContentSource)</p>
+                    </div>
+                }
+            </div>
+
+            @if (DraftState.IngestionSummary.Warnings.Count > 0)
+            {
+                @foreach (var warning in DraftState.IngestionSummary.Warnings)
+                {
+                    <div class="alert alert-warning">@warning.Message</div>
+                }
+            }
 
             <EditForm Model="DraftState.ReviewDraft" OnValidSubmit="HandleCreateAsync">
                 <div class="review-grid">
@@ -183,7 +213,7 @@
         try
         {
             var extraction = await ExtractJobPostingService.ExtractAsync(DraftState.RawPostingText, CancellationToken.None);
-            DraftState.SetDraft(DraftState.RawPostingText, DraftState.SourceUrl, extraction);
+            DraftState.SetDraft(DraftState.RawPostingText, DraftState.SourceUrl, extraction, DraftState.IngestionSummary);
             _message = "Extraction was refreshed and the proposal was replaced with the latest results.";
         }
         finally
@@ -263,5 +293,18 @@
             ExtractionSource.Deterministic => "Deterministic",
             ExtractionSource.ArtificialIntelligence => "AI-assisted",
             _ => "Not found"
+        };
+
+    private static string DescribeIngestionMethod(OpportunityIngestionMethod method)
+        => method == OpportunityIngestionMethod.JobUrl ? "URL" : "Pasted text";
+
+    private static string DescribeContentSource(JobPageContentSource source)
+        => source switch
+        {
+            JobPageContentSource.JsonLdJobPosting => "Structured job data",
+            JobPageContentSource.HtmlMainContent => "Main page content",
+            JobPageContentSource.HtmlHeuristicContent => "Heuristic page content",
+            JobPageContentSource.PlainText => "Plain text",
+            _ => "Unknown"
         };
 }
