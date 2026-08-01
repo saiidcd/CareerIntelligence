@@ -6,20 +6,19 @@ internal static class JobPostingExtractionResultExtensions
 {
     public static IReadOnlySet<JobPostingField> GetFallbackCandidates(
         this JobPostingExtractionResult result,
-        ExtractionConfidence minimumFallbackConfidence)
+        ExtractionConfidence fallbackThreshold)
     {
-        var threshold = minimumFallbackConfidence;
         var fields = new HashSet<JobPostingField>();
 
-        AddIfFallbackCandidate(fields, JobPostingField.CompanyName, result.CompanyName.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.Title, result.Title.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.Location, result.Location.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.WorkArrangement, result.WorkArrangement.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.RemotePolicyText, result.RemotePolicyText.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.Compensation, result.Compensation.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.Responsibilities, result.Responsibilities.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.RequiredQualifications, result.RequiredQualifications.Confidence, threshold);
-        AddIfFallbackCandidate(fields, JobPostingField.PreferredQualifications, result.PreferredQualifications.Confidence, threshold);
+        AddIfFallbackCandidate(fields, JobPostingField.CompanyName, result.CompanyName.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.Title, result.Title.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.Location, result.Location.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.WorkArrangement, result.WorkArrangement.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.RemotePolicyText, result.RemotePolicyText.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.Compensation, result.Compensation.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.Responsibilities, result.Responsibilities.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.RequiredQualifications, result.RequiredQualifications.Confidence, fallbackThreshold);
+        AddIfFallbackCandidate(fields, JobPostingField.PreferredQualifications, result.PreferredQualifications.Confidence, fallbackThreshold);
 
         return fields;
     }
@@ -75,7 +74,7 @@ internal static class JobPostingExtractionResultExtensions
         ExtractionConfidence confidence,
         ExtractionConfidence threshold)
     {
-        if (confidence < threshold)
+        if (confidence <= threshold)
         {
             fields.Add(field);
         }

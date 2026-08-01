@@ -25,9 +25,6 @@ public static class DependencyInjection
         services.AddScoped<IExtractJobPostingService, ExtractJobPostingService>();
         services.AddScoped<IChangeOpportunityStatusService, ChangeOpportunityStatusService>();
         services.AddScoped<IOpportunityEvaluator, DeterministicOpportunityEvaluator>();
-        services.AddSingleton<IDeterministicJobPostingExtractionProvider, DeterministicJobPostingExtractor>();
-        services.AddScoped<IJobPostingExtractionProvider, CompositeJobPostingExtractionProvider>();
-        services.AddScoped<LlmJobPostingExtractionPromptFactory>();
 
         return services;
     }

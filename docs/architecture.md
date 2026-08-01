@@ -6,13 +6,22 @@
 - `CareerIntelligence.Application` owns use-case orchestration, deterministic evaluation, DTOs, and service contracts.
 - `CareerIntelligence.Infrastructure` owns EF Core, SQLite, persistence, migrations, and seeded profile data.
 - `CareerIntelligence.Web` owns the Blazor UI and user-facing interaction flow.
-- Provider-specific AI registration stays in the host/composition layer, while extraction contracts remain provider-neutral in Application.
+- `CareerIntelligence.Infrastructure.AI` owns provider-specific composition, configuration projection, and safe health-check wiring.
+- Provider-specific AI registration stays out of `Program.cs`, while extraction contracts remain provider-neutral in Application.
 
 ## Dependency Direction
 
 - `Application -> Domain`
 - `Infrastructure -> Application, Domain`
 - `Web -> Application, Infrastructure`
+
+## AI Configuration Boundary
+
+- `AI:Extraction:*` holds configuration preferences such as provider, model, timeout, enablement, and fallback threshold.
+- `AI:Extraction:ApiKey` is treated as a secret input and should come from User Secrets, environment variables, or deployment secret stores.
+- The UI can read status derived from configuration and secret presence, but it never reads back or renders the secret value itself.
+- The settings page in this slice is read-only and configuration-backed. Changing values still requires an app restart.
+- `Program.cs` only composes the feature. Provider-specific chat-client construction lives in `Infrastructure.AI.AddCareerIntelligenceAiExtensions`.
 
 ## Vertical Slice Notes
 
@@ -51,3 +60,11 @@ The provider chain is documented in [future-extraction-provider-chain.md](/D:/Pe
 - Optional LLM fallback
 - Conservative merge
 - User confirmation
+
+## AI Status And Health Checks
+
+- `IAiExtractionSettingsService` projects the current read-only AI configuration into a UI-safe DTO.
+- `AiExtractionConfigurationRules` determines whether AI is `Disabled`, `Misconfigured`, or `Configured` before any provider call is attempted.
+- `IAiProviderHealthCheck` runs a minimal connectivity test against the configured provider and returns safe status text such as `Available` or `Unavailable`.
+- Health checks never reuse job-posting content and never expose credential values.
+- The OpenAI bridge uses `OpenAI.Chat.ChatClient(...).AsIChatClient()` in Infrastructure so Application remains provider-neutral and no local `OPENAI001` suppression is needed in the web host.

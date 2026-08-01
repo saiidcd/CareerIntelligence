@@ -269,13 +269,13 @@ public sealed class AiExtractionWorkflowTests
         => new(
             new FakeDeterministicProvider(deterministicResult),
             [aiProvider],
-            options,
+            new FakeAiExtractionConfiguration(options),
             NullLogger<CompositeJobPostingExtractionProvider>.Instance);
 
     private static LlmJobPostingExtractionProvider CreateLlmProvider(FakeChatClient chatClient)
         => new(
             chatClient,
-            new AiExtractionOptions { Enabled = true, Provider = "OpenAI", Model = "gpt-test", RequestTimeout = TimeSpan.FromSeconds(5) },
+            new FakeAiExtractionConfiguration(new AiExtractionOptions { Enabled = true, Provider = "OpenAI", Model = "gpt-test", TimeoutSeconds = 5 }),
             new LlmJobPostingExtractionPromptFactory(),
             NullLogger<LlmJobPostingExtractionProvider>.Instance);
 
@@ -386,6 +386,13 @@ public sealed class AiExtractionWorkflowTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(extract(request));
         }
+    }
+
+    private sealed class FakeAiExtractionConfiguration(AiExtractionOptions options) : IAiExtractionConfiguration
+    {
+        public AiExtractionOptions GetCurrent() => options;
+
+        public bool IsApiKeyConfigured() => !string.IsNullOrWhiteSpace(options.ApiKey) || options.Enabled is false;
     }
 
     private sealed class FakeChatClient(string responseText) : IChatClient

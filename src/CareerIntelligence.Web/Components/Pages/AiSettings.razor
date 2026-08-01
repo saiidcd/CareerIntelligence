@@ -1,0 +1,136 @@
+@page "/settings/ai"
+@inject IAiExtractionSettingsService AiExtractionSettingsService
+@inject IAiProviderHealthCheck AiProviderHealthCheck
+
+<PageTitle>AI Settings</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <p class="eyebrow">Settings</p>
+            <h1>AI Settings</h1>
+            <p class="lede">Review the current AI-assisted extraction configuration, confirm whether an API key is available, and run a safe connection test without exposing secrets.</p>
+        </div>
+    </div>
+
+    <div class="card-surface">
+        @if (_settings is null)
+        {
+            <p>Loading AI settings...</p>
+        }
+        else
+        {
+            <div class="review-grid">
+                <section class="card-surface review-field">
+                    <label class="form-label">AI-assisted extraction</label>
+                    <p>@(_settings.Enabled ? "Enabled" : "Disabled")</p>
+                </section>
+
+                <section class="card-surface review-field">
+                    <label class="form-label">Provider</label>
+                    <p>@_settings.Provider</p>
+                </section>
+
+                <section class="card-surface review-field">
+                    <label class="form-label">Model</label>
+                    <p>@(_settings.Model ?? "Not configured")</p>
+                </section>
+
+                <section class="card-surface review-field">
+                    <label class="form-label">Timeout</label>
+                    <p>@_settings.TimeoutSeconds seconds</p>
+                </section>
+
+                <section class="card-surface review-field">
+                    <label class="form-label">Fallback threshold</label>
+                    <p>@_settings.FallbackThreshold</p>
+                </section>
+
+                <section class="card-surface review-field">
+                    <label class="form-label">API key configured</label>
+                    <p>@(_settings.ProviderStatus.ApiKeyConfigured ? "Yes" : "No")</p>
+                </section>
+            </div>
+
+            <div class="card-surface review-field">
+                <label class="form-label">Current provider status</label>
+                <p class="@DescribeStatusTextClass(CurrentStatus.Status)">@DescribeStatus(CurrentStatus.Status)</p>
+                <p>@CurrentStatus.Message</p>
+
+                @if (_lastHealthResult?.Duration is { } duration)
+                {
+                    <p class="form-text">Last test duration for this page session: @duration.TotalMilliseconds.ToString("0") ms</p>
+                }
+
+                <button type="button" class="btn btn-primary" disabled="@_isTestingConnection" @onclick="HandleTestConnectionAsync">
+                    @(_isTestingConnection ? "Testing..." : "Test Connection")
+                </button>
+            </div>
+
+            <div class="card-surface review-field">
+                <label class="form-label">How to configure the API key</label>
+                <p>Right-click <strong>CareerIntelligence.Web</strong> in Visual Studio, choose <strong>Manage User Secrets</strong>, and add the API key under <code>AI:Extraction:ApiKey</code>.</p>
+                <p class="form-text">Configuration-backed values on this page are read-only in this slice. Changes require an application restart.</p>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private AiExtractionSettingsDto? _settings;
+    private AiProviderHealthResult? _lastHealthResult;
+    private bool _isTestingConnection;
+
+    private AiProviderStatusResult CurrentStatus
+        => _lastHealthResult is null
+            ? _settings?.ProviderStatus ?? new AiProviderStatusResult(AiProviderStatus.Disabled, "OpenAI", null, false, "AI extraction is disabled.")
+            : new AiProviderStatusResult(
+                _lastHealthResult.Status,
+                _lastHealthResult.Provider,
+                _lastHealthResult.Model,
+                _settings?.ProviderStatus.ApiKeyConfigured ?? false,
+                _lastHealthResult.Message);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = await AiExtractionSettingsService.GetAsync(CancellationToken.None);
+    }
+
+    private async Task HandleTestConnectionAsync()
+    {
+        if (_isTestingConnection)
+        {
+            return;
+        }
+
+        _isTestingConnection = true;
+
+        try
+        {
+            _lastHealthResult = await AiProviderHealthCheck.CheckAsync(CancellationToken.None);
+        }
+        finally
+        {
+            _isTestingConnection = false;
+        }
+    }
+
+    private static string DescribeStatus(AiProviderStatus status)
+        => status switch
+        {
+            AiProviderStatus.Disabled => "Disabled",
+            AiProviderStatus.Misconfigured => "Misconfigured",
+            AiProviderStatus.Configured => "Configured",
+            AiProviderStatus.Available => "Available",
+            _ => "Unavailable"
+        };
+
+    private static string DescribeStatusTextClass(AiProviderStatus status)
+        => status switch
+        {
+            AiProviderStatus.Available => "text-success",
+            AiProviderStatus.Disabled => "text-secondary",
+            AiProviderStatus.Configured => "text-primary",
+            _ => "text-warning"
+        };
+}

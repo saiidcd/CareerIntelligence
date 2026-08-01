@@ -6,7 +6,10 @@ public sealed class AiExtractionOptions
 
     public bool Enabled { get; set; }
     public string Provider { get; set; } = "OpenAI";
-    public string Model { get; set; } = string.Empty;
-    public ExtractionConfidence MinimumFallbackConfidence { get; set; } = ExtractionConfidence.Medium;
-    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(20);
+    public string? Model { get; set; }
+    public int TimeoutSeconds { get; set; } = 30;
+    public ExtractionConfidence FallbackThreshold { get; set; } = ExtractionConfidence.Low;
+    public string? ApiKey { get; set; }
+
+    public TimeSpan GetTimeout() => TimeSpan.FromSeconds(TimeoutSeconds);
 }

@@ -5,7 +5,7 @@ namespace CareerIntelligence.Application.Opportunities;
 public sealed class CompositeJobPostingExtractionProvider(
     IDeterministicJobPostingExtractionProvider deterministicProvider,
     IEnumerable<IAiJobPostingExtractionProvider> aiProviders,
-    AiExtractionOptions options,
+    IAiExtractionConfiguration configuration,
     ILogger<CompositeJobPostingExtractionProvider> logger) : IJobPostingExtractionProvider
 {
     public string ProviderName => "Composite";
@@ -16,9 +16,10 @@ public sealed class CompositeJobPostingExtractionProvider(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var options = configuration.GetCurrent();
         var deterministicOutcome = await deterministicProvider.ExtractAsync(request, cancellationToken);
         var deterministicResult = deterministicOutcome.Result;
-        var fallbackCandidates = deterministicResult.GetFallbackCandidates(options.MinimumFallbackConfidence);
+        var fallbackCandidates = deterministicResult.GetFallbackCandidates(options.FallbackThreshold);
 
         if (fallbackCandidates.Count == 0)
         {

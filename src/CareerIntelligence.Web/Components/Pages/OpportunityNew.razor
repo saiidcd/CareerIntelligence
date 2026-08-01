@@ -1,5 +1,6 @@
 @page "/opportunities/new"
 @inject IExtractJobPostingService ExtractJobPostingService
+@inject IAiExtractionSettingsService AiExtractionSettingsService
 @inject OpportunityExtractionDraftState DraftState
 @inject NavigationManager NavigationManager
 
@@ -15,6 +16,14 @@
     </div>
 
     <div class="card-surface">
+        @if (_aiSettings is not null)
+        {
+            <div class="alert @DescribeAiStatusClass(_aiSettings.ProviderStatus.Status)">
+                <div>@DescribeAiStatusCopy(_aiSettings.ProviderStatus)</div>
+                <a href="/settings/ai">Review AI settings</a>
+            </div>
+        }
+
         @if (!string.IsNullOrWhiteSpace(_message))
         {
             <div class="alert alert-danger">@_message</div>
@@ -38,16 +47,19 @@
 
 @code {
     private PastePostingForm _form = new();
+    private AiExtractionSettingsDto? _aiSettings;
     private bool _isSubmitting;
     private string? _message;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!string.IsNullOrWhiteSpace(DraftState.RawPostingText))
         {
             _form.RawPostingText = DraftState.RawPostingText;
             _form.SourceUrl = DraftState.SourceUrl;
         }
+
+        _aiSettings = await AiExtractionSettingsService.GetAsync(CancellationToken.None);
     }
 
     private async Task HandleExtractAsync()
@@ -89,4 +101,21 @@
         public string RawPostingText { get; set; } = string.Empty;
         public string? SourceUrl { get; set; }
     }
+
+    private static string DescribeAiStatusCopy(AiProviderStatusResult status)
+        => status.Status switch
+        {
+            AiProviderStatus.Disabled => "AI-assisted extraction is disabled.",
+            AiProviderStatus.Misconfigured => "AI-assisted extraction is enabled but configuration is incomplete.",
+            AiProviderStatus.Configured or AiProviderStatus.Available => "AI-assisted extraction is enabled and configured.",
+            _ => "AI-assisted extraction is currently unavailable."
+        };
+
+    private static string DescribeAiStatusClass(AiProviderStatus status)
+        => status switch
+        {
+            AiProviderStatus.Configured or AiProviderStatus.Available => "alert alert-success",
+            AiProviderStatus.Misconfigured or AiProviderStatus.Unavailable => "alert alert-warning",
+            _ => "alert alert-secondary"
+        };
 }

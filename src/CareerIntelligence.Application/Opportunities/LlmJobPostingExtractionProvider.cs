@@ -8,7 +8,7 @@ namespace CareerIntelligence.Application.Opportunities;
 
 public sealed class LlmJobPostingExtractionProvider(
     IChatClient chatClient,
-    AiExtractionOptions options,
+    IAiExtractionConfiguration configuration,
     LlmJobPostingExtractionPromptFactory promptFactory,
     ILogger<LlmJobPostingExtractionProvider> logger) : IAiJobPostingExtractionProvider
 {
@@ -33,8 +33,9 @@ public sealed class LlmJobPostingExtractionProvider(
         }
 
         var stopwatch = Stopwatch.StartNew();
+        var options = configuration.GetCurrent();
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(options.RequestTimeout);
+        timeoutCts.CancelAfter(options.GetTimeout());
 
         try
         {

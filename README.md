@@ -139,24 +139,50 @@ Example configuration:
     "Extraction": {
       "Enabled": false,
       "Provider": "OpenAI",
-      "Model": "",
-      "MinimumFallbackConfidence": "Medium",
-      "RequestTimeout": "00:00:20"
+      "Model": null,
+      "TimeoutSeconds": 30,
+      "FallbackThreshold": "Low"
     }
   }
 }
 ```
 
-Use environment variables or .NET user secrets for credentials. Do not commit API keys.
+Configuration and secrets are intentionally separated:
 
-Example local-development commands:
+- `AI:Extraction:*` holds non-secret behavior such as enablement, model selection, timeout, and fallback threshold.
+- `AI:Extraction:ApiKey` is a secret and should come from User Secrets or environment variables, not source control or the database.
+- The `/settings/ai` page shows status only. It never displays the API key value.
+
+Recommended local-development workflow in Visual Studio:
+
+1. Right-click `CareerIntelligence.Web`.
+2. Choose `Manage User Secrets`.
+3. Add values like these:
+
+```json
+{
+  "AI": {
+    "Extraction": {
+      "ApiKey": "your-api-key",
+      "Enabled": true,
+      "Model": "gpt-5-mini"
+    }
+  }
+}
+```
+
+Equivalent CLI commands if you prefer the terminal:
 
 ```powershell
 dotnet user-secrets init --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
-dotnet user-secrets set "OpenAI:ApiKey" "your-api-key" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+dotnet user-secrets set "AI:Extraction:ApiKey" "your-api-key" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 dotnet user-secrets set "AI:Extraction:Enabled" "true" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 dotnet user-secrets set "AI:Extraction:Model" "gpt-5-mini" --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 ```
+
+For backward compatibility, the app still recognizes `OpenAI:ApiKey` if it already exists locally, but new setup should use `AI:Extraction:ApiKey`.
+
+OpenAI API usage is billed separately from ChatGPT subscriptions such as ChatGPT Plus. Treat API enablement as a separate provider configuration step for local development and deployment.
 
 If AI is enabled but incomplete or unavailable, the app falls back to deterministic extraction and shows a friendly warning instead of a stack trace.
 
