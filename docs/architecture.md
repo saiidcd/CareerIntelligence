@@ -7,6 +7,7 @@
 - `CareerIntelligence.Infrastructure` owns EF Core, SQLite, persistence, migrations, and seeded profile data.
 - `CareerIntelligence.Web` owns the Blazor UI and user-facing interaction flow.
 - `CareerIntelligence.Infrastructure.AI` owns provider-specific composition, configuration projection, and safe health-check wiring.
+- `CareerIntelligence.Infrastructure.WebIngestion` owns public URL retrieval, SSRF protections, redirect handling, and HTML / JSON-LD parsing.
 - Provider-specific AI registration stays out of `Program.cs`, while extraction contracts remain provider-neutral in Application.
 
 ## Dependency Direction
@@ -22,6 +23,35 @@
 - The UI can read status derived from configuration and secret presence, but it never reads back or renders the secret value itself.
 - The settings page in this slice is read-only and configuration-backed. Changing values still requires an app restart.
 - `Program.cs` only composes the feature. Provider-specific chat-client construction lives in `Infrastructure.AI.AddCareerIntelligenceAiExtensions`.
+
+## URL Ingestion Workflow
+
+```text
+Public URL
+    |
+Safe retrieval
+    |
+Structured-data or HTML extraction
+    |
+Existing extraction provider chain
+    |
+User confirmation
+```
+
+- `IJobPostingUrlIngestionService` in Application orchestrates URL validation, retrieval, content extraction, and reuse of the existing extraction-provider chain.
+- `IWebPageRetriever` handles HTTP retrieval only.
+- `IJobPageContentExtractor` handles structured-data parsing and readable-content extraction only.
+- The Web layer consumes safe workflow results and does not depend directly on `HttpClient`, HTML parsers, or retrieval internals.
+
+## Safe Retrieval Boundary
+
+- Only public `http` and `https` destinations are allowed.
+- Destination validation happens before the first request and again after every redirect.
+- SSRF protections block loopback, private, link-local, multicast, unspecified, and metadata-service destinations.
+- Redirects are manual and bounded by configuration.
+- `IHttpClientFactory` configures a dedicated retriever client with no cookies, no credentials, no automatic authentication, and no browser-session state.
+- Response bodies are streamed with a configured size limit instead of being buffered without bounds.
+- Raw HTML is not persisted to the opportunity database.
 
 ## Vertical Slice Notes
 
@@ -51,6 +81,14 @@
 8. The user edits the proposed values and confirms submission.
 9. The application validates the confirmed values, detects duplicates, creates the `Opportunity`, and appends a deterministic evaluation.
 
+For URL ingestion, the first step becomes:
+
+1. The user submits a public job URL.
+2. Safe retrieval produces a `WebPageDocument`.
+3. Structured JSON-LD or readable HTML extraction produces cleaned posting text.
+4. The existing extraction-provider chain runs on that cleaned text.
+5. The same user-review and confirmation flow continues unchanged.
+
 ## Extraction Provider Chain
 
 The provider chain is documented in [future-extraction-provider-chain.md](/D:/Personal/Career%20Intelligence/docs/future-extraction-provider-chain.md):
@@ -68,3 +106,11 @@ The provider chain is documented in [future-extraction-provider-chain.md](/D:/Pe
 - `IAiProviderHealthCheck` runs a minimal connectivity test against the configured provider and returns safe status text such as `Available` or `Unavailable`.
 - Health checks never reuse job-posting content and never expose credential values.
 - The OpenAI bridge uses `OpenAI.Chat.ChatClient(...).AsIChatClient()` in Infrastructure so Application remains provider-neutral and no local `OPENAI001` suppression is needed in the web host.
+
+## Structured And Readable Content Extraction
+
+- JSON-LD `application/ld+json` blocks are inspected first for schema.org `JobPosting` objects.
+- Structured job data is normalized into readable posting text rather than bypassing the existing extraction workflow.
+- Invalid JSON-LD blocks are ignored with safe warnings instead of failing ingestion immediately.
+- When usable structured data is absent, HTML extraction prefers `<main>`, `<article>`, and job-like containers, then strips obvious site chrome and preserves headings, paragraphs, and list items.
+- Challenge pages, login-gated pages, and likely JavaScript-only shells are mapped to safe user-facing fallback results instead of stack traces or raw response output.

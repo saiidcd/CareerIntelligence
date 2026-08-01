@@ -1,6 +1,7 @@
 using CareerIntelligence.Application.Abstractions;
 using CareerIntelligence.Application.Opportunities;
 using CareerIntelligence.Infrastructure.Persistence;
+using CareerIntelligence.Infrastructure.WebIngestion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<IExtractJobPostingService, ExtractJobPostingService>();
         services.AddScoped<IChangeOpportunityStatusService, ChangeOpportunityStatusService>();
         services.AddScoped<IOpportunityEvaluator, DeterministicOpportunityEvaluator>();
+        services.AddJobPageIngestion(configuration);
 
         return services;
     }

@@ -1,5 +1,6 @@
 @page "/opportunities/new"
 @inject IExtractJobPostingService ExtractJobPostingService
+@inject IJobPostingUrlIngestionService JobPostingUrlIngestionService
 @inject IAiExtractionSettingsService AiExtractionSettingsService
 @inject OpportunityExtractionDraftState DraftState
 @inject NavigationManager NavigationManager
@@ -10,8 +11,8 @@
     <div class="page-header">
         <div>
             <p class="eyebrow">Step 1</p>
-            <h1>Paste Job Posting</h1>
-            <p class="lede">Paste the original posting text, optionally capture the source URL, and then extract a structured proposal for review before anything is saved.</p>
+            <h1>Add Job Posting</h1>
+            <p class="lede">Choose whether to paste the posting text directly or submit a public job URL, then review the extracted proposal before anything is saved.</p>
         </div>
     </div>
 
@@ -29,25 +30,59 @@
             <div class="alert alert-danger">@_message</div>
         }
 
-        <EditForm Model="_form" OnValidSubmit="HandleExtractAsync">
-            <div class="mb-3">
-                <label class="form-label" for="source-url">Source URL</label>
-                <InputText id="source-url" class="form-control" @bind-Value="_form.SourceUrl" />
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="raw-posting">Job-posting text</label>
-                <InputTextArea id="raw-posting" class="form-control posting-box" @bind-Value="_form.RawPostingText" />
-                <div class="form-text">At least 100 characters. The original text is preserved unchanged when you confirm.</div>
-            </div>
+        <fieldset class="mb-4">
+            <legend class="form-label">Submission method</legend>
+            <InputRadioGroup @bind-Value="_selectedMode">
+                <div class="form-check">
+                    <InputRadio id="mode-paste" class="form-check-input" Value="OpportunityIngestionMethod.PastePosting" />
+                    <label class="form-check-label" for="mode-paste">Paste job posting</label>
+                </div>
+                <div class="form-check">
+                    <InputRadio id="mode-url" class="form-check-input" Value="OpportunityIngestionMethod.JobUrl" />
+                    <label class="form-check-label" for="mode-url">Enter public job URL</label>
+                </div>
+            </InputRadioGroup>
+        </fieldset>
 
-            <button class="btn btn-primary" disabled="@_isSubmitting">@(_isSubmitting ? "Extracting..." : "Extract Details")</button>
-        </EditForm>
+        @if (_selectedMode == OpportunityIngestionMethod.PastePosting)
+        {
+            <EditForm Model="_pasteForm" OnValidSubmit="HandlePasteExtractAsync">
+                <div class="mb-3">
+                    <label class="form-label" for="source-url">Source URL</label>
+                    <InputText id="source-url" class="form-control" @bind-Value="_pasteForm.SourceUrl" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="raw-posting">Job-posting text</label>
+                    <InputTextArea id="raw-posting" class="form-control posting-box" @bind-Value="_pasteForm.RawPostingText" />
+                    <div class="form-text">At least 100 characters. The original text is preserved unchanged when you confirm.</div>
+                </div>
+
+                <button class="btn btn-primary" disabled="@_isSubmitting">@(_isSubmitting ? "Extracting..." : "Extract Details")</button>
+            </EditForm>
+        }
+        else
+        {
+            <EditForm Model="_urlForm" OnValidSubmit="HandleUrlExtractAsync">
+                <div class="mb-3">
+                    <label class="form-label" for="job-url">Public job URL</label>
+                    <InputText id="job-url" class="form-control" @bind-Value="_urlForm.JobUrl" />
+                    <div class="form-text">Public HTTP or HTTPS pages only. If retrieval fails, you can switch back and paste the posting text instead.</div>
+                </div>
+
+                <div class="action-row">
+                    <button class="btn btn-primary" disabled="@_isSubmitting">@(_isSubmitting ? "Retrieving..." : "Retrieve and Extract")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="SwitchToPasteMode">Switch to paste mode</button>
+                </div>
+            </EditForm>
+        }
     </div>
 </div>
 
 @code {
-    private PastePostingForm _form = new();
+    private PastePostingForm _pasteForm = new();
+    private UrlPostingForm _urlForm = new();
     private AiExtractionSettingsDto? _aiSettings;
+    private OpportunityIngestionMethod _selectedMode = OpportunityIngestionMethod.PastePosting;
     private bool _isSubmitting;
     private string? _message;
 
@@ -55,34 +90,33 @@
     {
         if (!string.IsNullOrWhiteSpace(DraftState.RawPostingText))
         {
-            _form.RawPostingText = DraftState.RawPostingText;
-            _form.SourceUrl = DraftState.SourceUrl;
+            _pasteForm.RawPostingText = DraftState.RawPostingText;
+            _pasteForm.SourceUrl = DraftState.IngestionSummary.SubmittedUrl ?? DraftState.SourceUrl;
+            if (DraftState.IngestionSummary.Method == OpportunityIngestionMethod.JobUrl)
+            {
+                _urlForm.JobUrl = DraftState.IngestionSummary.SubmittedUrl ?? DraftState.SourceUrl;
+            }
         }
 
         _aiSettings = await AiExtractionSettingsService.GetAsync(CancellationToken.None);
     }
 
-    private async Task HandleExtractAsync()
+    private async Task HandlePasteExtractAsync()
     {
         _message = null;
         _isSubmitting = true;
 
         try
         {
-            if (string.IsNullOrWhiteSpace(_form.RawPostingText) || _form.RawPostingText.Trim().Length < 100)
+            if (string.IsNullOrWhiteSpace(_pasteForm.RawPostingText) || _pasteForm.RawPostingText.Trim().Length < 100)
             {
                 throw new ApplicationValidationException("Job-posting text must be at least 100 characters.");
             }
 
-            if (!string.IsNullOrWhiteSpace(_form.SourceUrl)
-                && (!Uri.TryCreate(_form.SourceUrl, UriKind.Absolute, out var uri)
-                    || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
-            {
-                throw new ApplicationValidationException("Source URL must be an absolute HTTP or HTTPS URL.");
-            }
+            ValidateSourceUrl(_pasteForm.SourceUrl);
 
-            var extraction = await ExtractJobPostingService.ExtractAsync(_form.RawPostingText, CancellationToken.None);
-            DraftState.SetDraft(_form.RawPostingText, _form.SourceUrl, extraction);
+            var extraction = await ExtractJobPostingService.ExtractAsync(_pasteForm.RawPostingText, CancellationToken.None);
+            DraftState.SetDraft(_pasteForm.RawPostingText, _pasteForm.SourceUrl, extraction);
             NavigationManager.NavigateTo("/opportunities/new/review");
         }
         catch (ApplicationValidationException ex)
@@ -96,10 +130,78 @@
 
     }
 
+    private async Task HandleUrlExtractAsync()
+    {
+        _message = null;
+        _isSubmitting = true;
+
+        try
+        {
+            if (!Uri.TryCreate(_urlForm.JobUrl, UriKind.Absolute, out var sourceUrl))
+            {
+                throw new ApplicationValidationException("Enter a valid absolute HTTP or HTTPS job URL.");
+            }
+
+            var outcome = await JobPostingUrlIngestionService.IngestAsync(
+                new JobPostingUrlIngestionRequest(sourceUrl),
+                CancellationToken.None);
+
+            if (!outcome.IsSuccessful || outcome.ExtractionOutcome is null || string.IsNullOrWhiteSpace(outcome.ExtractedPostingText))
+            {
+                _message = outcome.Failure?.Message ?? "The job posting could not be retrieved from this page. You can paste the posting text instead.";
+                return;
+            }
+
+            DraftState.SetDraft(
+                outcome.ExtractedPostingText,
+                outcome.FinalUrl?.ToString() ?? outcome.SourceUrl.ToString(),
+                outcome.ExtractionOutcome,
+                new OpportunityIngestionSummary
+                {
+                    Method = OpportunityIngestionMethod.JobUrl,
+                    SubmittedUrl = outcome.SourceUrl.ToString(),
+                    FinalUrl = outcome.FinalUrl?.ToString(),
+                    ContentSource = outcome.ContentSource,
+                    Warnings = outcome.Warnings
+                });
+
+            NavigationManager.NavigateTo("/opportunities/new/review");
+        }
+        catch (ApplicationValidationException ex)
+        {
+            _message = ex.Message;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void SwitchToPasteMode()
+    {
+        _selectedMode = OpportunityIngestionMethod.PastePosting;
+        _message = "The job posting could not be retrieved from this page. You can paste the posting text instead.";
+    }
+
     private sealed class PastePostingForm
     {
         public string RawPostingText { get; set; } = string.Empty;
         public string? SourceUrl { get; set; }
+    }
+
+    private sealed class UrlPostingForm
+    {
+        public string? JobUrl { get; set; }
+    }
+
+    private static void ValidateSourceUrl(string? sourceUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(sourceUrl)
+            && (!Uri.TryCreate(sourceUrl, UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
+        {
+            throw new ApplicationValidationException("Source URL must be an absolute HTTP or HTTPS URL.");
+        }
     }
 
     private static string DescribeAiStatusCopy(AiProviderStatusResult status)
