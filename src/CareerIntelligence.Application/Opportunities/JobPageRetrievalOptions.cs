@@ -11,4 +11,6 @@ public sealed class JobPageRetrievalOptions
     public int MaximumRedirects { get; init; } = 5;
 
     public int MinimumExtractedTextLength { get; init; } = 100;
+
+    public string? DebugDumpDirectory { get; init; }
 }

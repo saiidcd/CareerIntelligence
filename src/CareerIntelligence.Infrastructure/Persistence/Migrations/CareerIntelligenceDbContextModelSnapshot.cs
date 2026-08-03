@@ -160,6 +160,11 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EmploymentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("LocationText")
                         .HasMaxLength(250)
                         .HasColumnType("TEXT");

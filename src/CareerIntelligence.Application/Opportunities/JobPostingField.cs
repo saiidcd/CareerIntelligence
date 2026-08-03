@@ -6,9 +6,10 @@ public enum JobPostingField
     Title = 2,
     Location = 3,
     WorkArrangement = 4,
-    RemotePolicyText = 5,
-    Compensation = 6,
-    Responsibilities = 7,
-    RequiredQualifications = 8,
-    PreferredQualifications = 9
+    EmploymentType = 5,
+    RemotePolicyText = 6,
+    Compensation = 7,
+    Responsibilities = 8,
+    RequiredQualifications = 9,
+    PreferredQualifications = 10
 }

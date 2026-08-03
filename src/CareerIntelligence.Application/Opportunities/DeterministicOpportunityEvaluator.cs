@@ -6,7 +6,7 @@ namespace CareerIntelligence.Application.Opportunities;
 
 public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEvaluator
 {
-    public const string CurrentEvaluatorVersion = "deterministic-v2";
+    public const string CurrentEvaluatorVersion = "deterministic-v3";
 
     public JobEvaluation Evaluate(
         Opportunity opportunity,
@@ -28,6 +28,7 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
         score += EvaluateDomains(evaluationId, text, profile, findings);
         score += EvaluateCapabilities(evaluationId, text, profile, findings);
         score += EvaluateLocation(evaluationId, opportunity, text, location, findings);
+        score += EvaluateEmploymentType(evaluationId, opportunity, findings);
         score += EvaluateCompensation(evaluationId, opportunity, text, profile, findings);
         score += EvaluateNegativeIndicators(evaluationId, text, findings);
         ApplyHardExclusions(evaluationId, text, profile, findings);
@@ -304,6 +305,23 @@ public sealed partial class DeterministicOpportunityEvaluator : IOpportunityEval
 
         findings.Add(CreateFinding(evaluationId, FindingType.Unknown, "Compensation", "Compensation is present, but the minimum does not clearly confirm the target threshold. Fallback raw-text parsing was used.", 0, match.Value));
         return 0;
+    }
+
+    private static int EvaluateEmploymentType(Guid evaluationId, Opportunity opportunity, List<EvaluationFinding> findings)
+    {
+        return opportunity.EmploymentType switch
+        {
+            EmploymentType.Internship => AddEmploymentFinding(evaluationId, findings, FindingType.Concern, "Employment Type", "Internship is materially below the target seniority and compensation expectations.", -25, "Internship"),
+            EmploymentType.Contract => AddEmploymentFinding(evaluationId, findings, FindingType.Unknown, "Employment Type", "Contract employment may be acceptable, but it is less aligned with a long-term leadership role.", 0, "Contract"),
+            EmploymentType.FullTime => AddEmploymentFinding(evaluationId, findings, FindingType.Strength, "Employment Type", "Full-time employment matches the expected role structure.", 2, "Full-time"),
+            _ => 0
+        };
+    }
+
+    private static int AddEmploymentFinding(Guid evaluationId, List<EvaluationFinding> findings, FindingType type, string category, string explanation, int scoreImpact, string evidence)
+    {
+        findings.Add(CreateFinding(evaluationId, type, category, explanation, scoreImpact, evidence));
+        return scoreImpact;
     }
 
     private static int EvaluateStructuredCompensation(Guid evaluationId, Opportunity opportunity, CareerProfile profile, List<EvaluationFinding> findings)

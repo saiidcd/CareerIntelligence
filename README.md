@@ -7,7 +7,7 @@ Career Intelligence is a job-opportunity review app for capturing a posting, pre
 - Paste a raw job posting, optionally add a source URL, and run deterministic extraction
 - Submit a public job-posting URL and retrieve public page content safely before running extraction
 - Optionally enable AI-assisted fallback for missing or low-confidence extraction fields
-- Review extracted company, title, location, work arrangement, compensation, and qualifications before submission
+- Review extracted company, title, location, work arrangement, employment type, compensation, and qualifications before submission
 - Confirm corrected values as the authoritative normalized opportunity data
 - Normalize and hash submissions to detect duplicates
 - Evaluate a posting against a seeded career profile without using AI during scoring or final confirmation
@@ -65,6 +65,14 @@ dotnet ef migrations add AddStructuredJobPostingFields --project .\src\CareerInt
 
 Existing databases created before this slice should be updated so `WorkArrangement` backfills to `Unknown` and the new structured opportunity fields are added without rewriting historical evaluations.
 
+The latest migration for the extraction-quality hardening slice is:
+
+```powershell
+dotnet ef migrations add AddEmploymentType --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj --startup-project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+```
+
+Existing opportunities created before this migration are upgraded with `EmploymentType.Unknown`, and historical evaluations remain unchanged.
+
 ## Launch
 
 ```powershell
@@ -109,6 +117,11 @@ The review page also shows proposal sources in a restrained format:
 
 The review form is authoritative. Users can correct or complete any field before the opportunity is created. Confidence belongs only to the extraction proposal and is not stored as confirmed domain data.
 
+Work arrangement and employment type are intentionally separate:
+
+- `Remote`, `Hybrid`, and `On-site` describe where the work happens.
+- `Full-time`, `Part-time`, `Contract`, `Temporary`, and `Internship` describe the employment relationship.
+
 Extraction draft state is kept in a scoped in-memory Blazor service per interactive server circuit. Refreshing the browser or losing the circuit can discard an unsubmitted draft.
 
 When URL ingestion succeeds, the review step also shows:
@@ -130,6 +143,20 @@ Weak-field selection
 Optional AI extraction
         |
 Conservative merge
+        |
+User confirmation
+```
+
+For public job URLs, the retrieval pipeline now also separates page metadata from description content before review:
+
+```text
+Page metadata extraction
+        +
+Description content extraction
+        |
+Conservative proposal merge
+        |
+Optional AI fallback
         |
 User confirmation
 ```
@@ -291,7 +318,15 @@ Before each request, including redirects, hostname resolution is validated to bl
 
 The app first inspects JSON-LD blocks for schema.org `JobPosting` data. When usable structured data is found, it is normalized into readable posting text and still passed through the existing deterministic-plus-optional-AI extraction chain. Structured metadata is never treated as user-confirmed opportunity data.
 
-If usable `JobPosting` structured data is absent, the app extracts readable text from the retrieved HTML. It ignores obvious site chrome such as scripts, styles, navigation, footers, cookie banners, sign-in controls, and related-job sections, then preserves headings, paragraphs, and list items where possible.
+If usable `JobPosting` structured data is absent, the app extracts readable text from the retrieved HTML. It ignores obvious site chrome such as scripts, styles, navigation, footers, cookie banners, sign-in controls, save/apply controls, and related-job sections, then preserves headings, paragraphs, list items, and metadata boundaries where possible.
+
+The extractor also:
+
+- preserves metadata hints for company, title, location, work arrangement, and employment type
+- filters posting telemetry such as `4 days ago` and `38 applicants`
+- keeps strong metadata from being overwritten by weaker text inference or AI fallback
+- preserves salary ranges even when currency remains unknown or only inferred conservatively
+- treats compensation text, minimum, maximum, and currency as independently confident fields
 
 ### Dynamic, Login-Gated, and LinkedIn Pages
 
@@ -327,7 +362,7 @@ dotnet test .\CareerIntelligence.sln
 - `InitialSubmission`, `OpportunityEdited`, and `ManualReevaluation` are stored explicitly as evaluation triggers.
 - Evaluation history is immutable; the current evaluation is the newest one by evaluation timestamp, with ID as the tie-breaker.
 - Editing only the source URL updates the opportunity record but does not trigger a fresh evaluation.
-- New evaluations created by this slice use evaluator version `deterministic-v2`.
+- New evaluations created by this slice use evaluator version `deterministic-v3`.
 - Historical evaluations keep their original stored evaluator version.
 
 ## Extraction Notes
@@ -335,7 +370,15 @@ dotnet test .\CareerIntelligence.sln
 - Extraction is deterministic, explainable, and has no database, network, clock, or UI dependency.
 - Evidence excerpts are bounded and copied from the posting so the review screen can explain why a value was proposed.
 - Structured fields such as work arrangement, compensation, responsibilities, and qualifications are used by the evaluator when they are more reliable than re-parsing raw text.
+- Compensation ranges can be preserved even when currency is unset or only inferred at medium confidence from explicit Canadian context.
 - AI-backed extraction is optional, requests only weak fields, and merges conservatively into the review proposal.
+
+## Known Limitations
+
+- Public URL ingestion still does not execute browser-only JavaScript.
+- Metadata hints are proposals, not trusted domain values.
+- Currency inference is intentionally conservative and does not convert currencies.
+- Manual live-page validation is still required before claiming a specific public page is fixed end-to-end.
 
 ## Privacy and Logging
 

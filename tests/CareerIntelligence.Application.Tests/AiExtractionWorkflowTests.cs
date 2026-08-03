@@ -35,6 +35,7 @@ public sealed class AiExtractionWorkflowTests
             title: Field("Director of Engineering", ExtractionConfidence.High, ExtractionSource.Deterministic, "Director of Engineering"),
             location: Field("Toronto, ON", ExtractionConfidence.High, ExtractionSource.Deterministic, "Toronto, ON"),
             workArrangement: new ExtractedField<WorkArrangement>(WorkArrangement.Hybrid, ExtractionConfidence.High, ExtractionSource.Deterministic, "Hybrid role"),
+            employmentType: new ExtractedField<EmploymentType>(EmploymentType.FullTime, ExtractionConfidence.High, ExtractionSource.Deterministic, "Full-time"),
             remotePolicy: Field("Two days in office.", ExtractionConfidence.High, ExtractionSource.Deterministic, "Two days in office."),
             compensation: new ExtractedCompensation("CAD 180000 to 220000", 180000, 220000, "CAD", ExtractionConfidence.High, ExtractionSource.Deterministic, "CAD 180000 to 220000"),
             responsibilities: Field("Lead multiple teams.", ExtractionConfidence.High, ExtractionSource.Deterministic, "Lead multiple teams."),
@@ -102,9 +103,9 @@ public sealed class AiExtractionWorkflowTests
 
         var outcome = await provider.ExtractAsync(new JobPostingExtractionRequest("CAD 180000 to 220000 base"), CancellationToken.None);
 
-        outcome.Result.Compensation.MinimumBaseSalary.Should().Be(180000);
-        outcome.Result.Compensation.MaximumBaseSalary.Should().Be(220000);
-        outcome.Result.Compensation.Currency.Should().Be("CAD");
+        outcome.Result.Compensation.MinimumBaseSalaryValue.Should().Be(180000);
+        outcome.Result.Compensation.MaximumBaseSalaryValue.Should().Be(220000);
+        outcome.Result.Compensation.CurrencyValue.Should().Be("CAD");
         outcome.Result.Compensation.Source.Should().Be(ExtractionSource.ArtificialIntelligence);
     }
 
@@ -284,6 +285,7 @@ public sealed class AiExtractionWorkflowTests
         ExtractedField<string>? title = null,
         ExtractedField<string>? location = null,
         ExtractedField<WorkArrangement>? workArrangement = null,
+        ExtractedField<EmploymentType>? employmentType = null,
         ExtractedField<string>? remotePolicy = null,
         ExtractedCompensation? compensation = null,
         ExtractedField<string>? responsibilities = null,
@@ -294,6 +296,7 @@ public sealed class AiExtractionWorkflowTests
             title ?? Field<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
             location ?? Field<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
             workArrangement ?? new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.None, ExtractionSource.None, null),
+            employmentType ?? new ExtractedField<EmploymentType>(EmploymentType.Unknown, ExtractionConfidence.None, ExtractionSource.None, null),
             remotePolicy ?? Field<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
             compensation ?? new ExtractedCompensation(null, null, null, null, ExtractionConfidence.None, ExtractionSource.None, null),
             responsibilities ?? Field<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),

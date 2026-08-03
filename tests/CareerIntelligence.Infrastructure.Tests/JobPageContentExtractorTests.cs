@@ -1,4 +1,5 @@
 using CareerIntelligence.Application.Opportunities;
+using CareerIntelligence.Domain;
 using CareerIntelligence.Infrastructure.WebIngestion;
 using FluentAssertions;
 
@@ -133,5 +134,58 @@ public sealed class JobPageContentExtractorTests
 
         result.IsSuccessful.Should().BeTrue();
         result.Warnings.Should().Contain(x => x.Code == JobPageContentWarningCode.MalformedJsonLdIgnored);
+    }
+
+    [Fact]
+    public void Html_metadata_boundaries_and_ui_chrome_are_cleaned_and_exposed_as_hints()
+    {
+        var extractor = new JobPageContentExtractor(new JobPageRetrievalOptions());
+        var document = new WebPageDocument(
+            new Uri("https://example.com/jobs/thumbtack"),
+            "text/html",
+            """
+            <html>
+              <head><title>Senior Engineering Manager, Pro Feedback and Targeting</title></head>
+              <body>
+                <main>
+                  <h1>Senior Engineering Manager, Pro Feedback and Targeting</h1>
+                  <div class="metadata">
+                    <span>Thumbtack</span>
+                    <span>Toronto, Ontario, Canada</span>
+                    <span>Remote</span>
+                    <span>Full-time</span>
+                    <span>4 days ago</span>
+                    <span>38 applicants</span>
+                    <button>Set alert</button>
+                  </div>
+                  <h2>What You'll Do</h2>
+                  <ul>
+                    <li>Lead multiple engineering teams.</li>
+                    <li>Partner across product and design.</li>
+                  </ul>
+                  <h2>Qualifications</h2>
+                  <p>Experience coaching managers, scaling delivery, and working across distributed product teams.</p>
+                </main>
+              </body>
+            </html>
+            """,
+            null);
+
+        var result = extractor.Extract(document);
+
+        result.IsSuccessful.Should().BeTrue();
+        result.ExtractedText.Should().Contain("What You'll Do");
+        result.ExtractedText.Should().NotContain("ThumbtackToronto");
+        result.ExtractedText.Should().NotContain("Set alert");
+        result.ExtractedText.Should().NotContain("4 days ago");
+        result.ExtractedText.Should().NotContain("38 applicants");
+        result.MetadataHints.Should().NotBeNull();
+        result.MetadataHints!.CompanyName!.Value.Should().Be("Thumbtack");
+        result.MetadataHints.Title!.Value.Should().Be("Senior Engineering Manager, Pro Feedback and Targeting");
+        result.MetadataHints.Title.Evidence.Should().Be("Senior Engineering Manager, Pro Feedback and Targeting");
+        result.MetadataHints.CompanyName.Evidence.Should().Be("Thumbtack");
+        result.MetadataHints.Location!.Value.Should().Be("Toronto, Ontario, Canada");
+        result.MetadataHints.WorkArrangement!.Value.Should().Be(WorkArrangement.Remote);
+        result.MetadataHints.EmploymentType!.Value.Should().Be(EmploymentType.FullTime);
     }
 }

@@ -93,6 +93,7 @@ public sealed class OpportunityStore(CareerIntelligenceDbContext dbContext) : IO
             opportunity.LocationText,
             opportunity.SourceUrl,
             opportunity.WorkArrangement,
+            opportunity.EmploymentType,
             opportunity.RemotePolicyText,
             opportunity.CompensationText,
             opportunity.MinimumBaseSalary,

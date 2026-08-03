@@ -43,6 +43,7 @@ internal static class AddJobPageIngestionExtensions
         var maximumResponseBytes = 2_000_000;
         var maximumRedirects = 5;
         var minimumExtractedTextLength = 100;
+        string? debugDumpDirectory = null;
 
         if (int.TryParse(configuration["TimeoutSeconds"], out var configuredTimeoutSeconds))
         {
@@ -64,12 +65,18 @@ internal static class AddJobPageIngestionExtensions
             minimumExtractedTextLength = configuredMinimumExtractedTextLength;
         }
 
+        if (!string.IsNullOrWhiteSpace(configuration["DebugDumpDirectory"]))
+        {
+            debugDumpDirectory = configuration["DebugDumpDirectory"];
+        }
+
         return new JobPageRetrievalOptions
         {
             TimeoutSeconds = timeoutSeconds,
             MaximumResponseBytes = maximumResponseBytes,
             MaximumRedirects = maximumRedirects,
-            MinimumExtractedTextLength = minimumExtractedTextLength
+            MinimumExtractedTextLength = minimumExtractedTextLength,
+            DebugDumpDirectory = debugDumpDirectory
         };
     }
 }

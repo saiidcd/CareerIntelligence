@@ -16,6 +16,7 @@ public sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opportun
         builder.Property(x => x.LocationText).HasMaxLength(250);
         builder.Property(x => x.SourceUrl).HasMaxLength(1000);
         builder.Property(x => x.WorkArrangement).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.EmploymentType).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.RemotePolicyText).HasMaxLength(1200);
         builder.Property(x => x.CompensationText).HasMaxLength(1200);
         builder.Property(x => x.CompensationCurrency).HasMaxLength(3);

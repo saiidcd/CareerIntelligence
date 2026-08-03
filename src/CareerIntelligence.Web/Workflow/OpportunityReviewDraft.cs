@@ -8,6 +8,7 @@ public sealed class OpportunityReviewDraft
     public string JobTitle { get; set; } = string.Empty;
     public string? LocationText { get; set; }
     public WorkArrangement WorkArrangement { get; set; } = WorkArrangement.Unknown;
+    public EmploymentType EmploymentType { get; set; } = EmploymentType.Unknown;
     public string? RemotePolicyText { get; set; }
     public string? CompensationText { get; set; }
     public decimal? MinimumBaseSalary { get; set; }

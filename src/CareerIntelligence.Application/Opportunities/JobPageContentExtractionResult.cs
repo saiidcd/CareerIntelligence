@@ -6,5 +6,6 @@ public sealed record JobPageContentExtractionResult(
     JobPageContentSource Source,
     string? PageTitle,
     IReadOnlyList<JobPageContentWarning> Warnings,
+    JobPageMetadataHints? MetadataHints = null,
     JobPageContentFailureReason? FailureReason = null,
     string? FailureMessage = null);

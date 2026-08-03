@@ -40,6 +40,7 @@ internal static class OpportunityRequestValidator
 
     public static void ValidateStructuredFields(
         WorkArrangement workArrangement,
+        EmploymentType employmentType,
         decimal? minimumBaseSalary,
         decimal? maximumBaseSalary,
         string? compensationCurrency)
@@ -47,6 +48,11 @@ internal static class OpportunityRequestValidator
         if (!Enum.IsDefined(workArrangement))
         {
             throw new ApplicationValidationException("Work arrangement is invalid.");
+        }
+
+        if (!Enum.IsDefined(employmentType))
+        {
+            throw new ApplicationValidationException("Employment type is invalid.");
         }
 
         if (minimumBaseSalary is < 0 || maximumBaseSalary is < 0)
@@ -76,6 +82,7 @@ internal static class OpportunityRequestValidator
         string? locationText,
         string? sourceUrl,
         WorkArrangement workArrangement,
+        EmploymentType employmentType,
         string? remotePolicyText,
         string? compensationText,
         decimal? minimumBaseSalary,
@@ -87,7 +94,7 @@ internal static class OpportunityRequestValidator
         string contentHash)
     {
         Validate(companyName, jobTitle, rawPostingText, sourceUrl);
-        ValidateStructuredFields(workArrangement, minimumBaseSalary, maximumBaseSalary, compensationCurrency);
+        ValidateStructuredFields(workArrangement, employmentType, minimumBaseSalary, maximumBaseSalary, compensationCurrency);
 
         return new OpportunityDetailsInput(
             companyName,
@@ -96,6 +103,7 @@ internal static class OpportunityRequestValidator
             locationText,
             sourceUrl,
             workArrangement,
+            employmentType,
             remotePolicyText,
             compensationText,
             minimumBaseSalary,
@@ -113,6 +121,7 @@ internal static class OpportunityRequestValidator
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.RawPostingText), OpportunityContentHasher.Normalize(request.RawPostingText), StringComparison.Ordinal)
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.LocationText), OpportunityContentHasher.Normalize(request.LocationText), StringComparison.Ordinal)
             || opportunity.WorkArrangement != request.WorkArrangement
+            || opportunity.EmploymentType != request.EmploymentType
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.RemotePolicyText), OpportunityContentHasher.Normalize(request.RemotePolicyText), StringComparison.Ordinal)
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.CompensationText), OpportunityContentHasher.Normalize(request.CompensationText), StringComparison.Ordinal)
             || opportunity.MinimumBaseSalary != request.MinimumBaseSalary
