@@ -19,6 +19,7 @@ public sealed class SubmitOpportunityService(
             request.LocationText,
             request.SourceUrl,
             request.WorkArrangement,
+            request.EmploymentType,
             request.RemotePolicyText,
             request.CompensationText,
             request.MinimumBaseSalary,

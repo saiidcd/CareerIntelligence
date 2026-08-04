@@ -22,6 +22,7 @@ public sealed class Opportunity
         LocationText = details.LocationText;
         SourceUrl = details.SourceUrl;
         WorkArrangement = details.WorkArrangement;
+        EmploymentType = details.EmploymentType;
         RemotePolicyText = details.RemotePolicyText;
         CompensationText = details.CompensationText;
         MinimumBaseSalary = details.MinimumBaseSalary;
@@ -42,6 +43,7 @@ public sealed class Opportunity
     public string? LocationText { get; private set; }
     public string? SourceUrl { get; private set; }
     public WorkArrangement WorkArrangement { get; private set; }
+    public EmploymentType EmploymentType { get; private set; }
     public string? RemotePolicyText { get; private set; }
     public string? CompensationText { get; private set; }
     public decimal? MinimumBaseSalary { get; private set; }
@@ -96,6 +98,7 @@ public sealed class Opportunity
         LocationText = details.LocationText;
         SourceUrl = details.SourceUrl;
         WorkArrangement = details.WorkArrangement;
+        EmploymentType = details.EmploymentType;
         RemotePolicyText = details.RemotePolicyText;
         CompensationText = details.CompensationText;
         MinimumBaseSalary = details.MinimumBaseSalary;
@@ -128,6 +131,7 @@ public sealed class Opportunity
             NormalizeOptional(input.LocationText, 250),
             NormalizeOptional(input.SourceUrl, 1000),
             NormalizeWorkArrangement(input.WorkArrangement),
+            NormalizeEmploymentType(input.EmploymentType),
             NormalizeOptional(input.RemotePolicyText, 1200),
             NormalizeOptional(input.CompensationText, 1200),
             NormalizeSalary(input.MinimumBaseSalary, nameof(MinimumBaseSalary)),
@@ -180,6 +184,16 @@ public sealed class Opportunity
         return decimal.Truncate(value.Value);
     }
 
+    private static EmploymentType NormalizeEmploymentType(EmploymentType employmentType)
+    {
+        if (!Enum.IsDefined(employmentType))
+        {
+            throw new DomainValidationException("EmploymentType is invalid.");
+        }
+
+        return employmentType;
+    }
+
     private static string? NormalizeCurrency(string? currency)
     {
         if (string.IsNullOrWhiteSpace(currency))
@@ -203,6 +217,7 @@ public sealed class Opportunity
         string? LocationText,
         string? SourceUrl,
         WorkArrangement WorkArrangement,
+        EmploymentType EmploymentType,
         string? RemotePolicyText,
         string? CompensationText,
         decimal? MinimumBaseSalary,

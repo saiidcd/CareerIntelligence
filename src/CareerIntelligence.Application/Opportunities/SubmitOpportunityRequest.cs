@@ -9,6 +9,7 @@ public sealed record SubmitOpportunityRequest(
     string? LocationText,
     string? SourceUrl,
     WorkArrangement WorkArrangement = WorkArrangement.Unknown,
+    EmploymentType EmploymentType = EmploymentType.Unknown,
     string? RemotePolicyText = null,
     string? CompensationText = null,
     decimal? MinimumBaseSalary = null,

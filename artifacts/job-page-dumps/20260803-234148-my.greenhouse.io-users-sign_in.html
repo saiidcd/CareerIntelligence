@@ -1,0 +1,100 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>MyGreenhouse</title>
+
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description"
+          content="Take control of your job hunt by autofilling applications and getting new roles delivered to your inbox."
+      />
+    <link rel="icon" type="image/x-icon" href="https://job-seekers.cdn.greenhouse.io/assets/favicon-db928f695ac699a6677db69398dccbdf12615243618f00e5a9d6e94b0c6fdd0f.ico" />
+
+      <meta name="csp-nonce" content="AIH93u5rk+SZ0ngl/ETEuw==" />
+
+      <script
+    src="https://www.datadoghq-browser-agent.com/us1/v6/datadog-rum.js"
+    type="text/javascript">
+  </script>
+  <script nonce="AIH93u5rk+SZ0ngl/ETEuw==">
+//<![CDATA[
+
+    window.DD_RUM && window.DD_RUM.init({
+      applicationId: "f90851fc-2e27-4a80-afee-603d88f04929",
+      clientToken:"pub09e74847a66b62e3487e948bca68b5b1",
+      service: "job-seekers",
+      site: "datadoghq.com",
+      env:"us-east-1-prod",
+      version: "543d229725ea2df0c9fb2f0fb2911b2e66b8e49e",
+      traceSampleRate: 10,
+      trackUserInteractions: true,
+      allowedTracingUrls: [
+           (url) => {
+           // Allow RUM <> APM distributed tracing for all greenhouse domains
+            const isGreenhouseDomain = url.match(/https:\/\/.*\.greenhouse\.(io|dev)/);
+         // Additional DD request headers cause CORS issues for renderer CDN
+            const isRendererCDN = url.match(/(\*-)?job-boards.cdn.greenhouse.(dev|io)/);
+            return isGreenhouseDomain && !isRendererCDN;
+      }
+      ] ,
+      trackResources: true,
+      trackLongTasks:true,
+      compressIntakeRequests:false,
+      defaultPrivacyLevel: "mask",
+      sessionReplaySampleRate: 10,
+      sessionSampleRate: 10,
+    });
+
+//]]>
+</script>
+    <script nonce="AIH93u5rk+SZ0ngl/ETEuw==">
+//<![CDATA[
+
+  window.ENV = {
+    LOTUS_GIT_COMMIT: "543d229725ea2df0c9fb2f0fb2911b2e66b8e49e",
+    ROLLBAR_CLIENT_ACCESS_TOKEN: "9bbc145c58c64597b85a20dc4ac85780",
+    ROLLBAR_CLIENT_ENABLED: "true",
+    ROLLBAR_ENV: "production",
+    SNOWPLOW_NAMESPACE: "job-seekers-tracker",
+    SNOWPLOW_APP_ID: "job-seekers",
+    SNOWPLOW_ENABLED: true,
+    SNOWPLOW_DEBUG: false,
+    SNOWPLOW_ENDPOINT: "c.spl.greenhouse.io",
+    POSTHOG_API_KEY: "phc_btU4wnBf0FVn1TU4nluRAvua3dx4FSFuxV6QddNUYle",
+    POSTHOG_HOST: "us.i.posthog.com",
+    POSTHOG_ENABLED: true,
+    POSTHOG_AUTOCAPTURE: true,
+    POSTHOG_SAMPLE_RATE: 0.5,
+    DISABLE_POSTHOG_SESSION_RECORDING: false,
+    ASSET_HOST: "https://job-seekers.cdn.greenhouse.io",
+    GOOGLE_PICKER_APP_ID: "594601915089",
+    GOOGLE_PICKER_DEVELOPER_KEY: "AIzaSyBeoz4WOjOsy8ZJFIkkQBvL8BZQCzLplHQ",
+    GOOGLE_PICKER_CLIENT_ID: "594601915089-7c2994029qkt5qu2tmbppujr9jqrqqrs.apps.googleusercontent.com",
+    DROPBOX_CHOOSER_API_KEY: "mh9jyh4mfwjnfhj"
+  }
+
+//]]>
+</script>
+    
+    <script src="https://job-seekers.cdn.greenhouse.io/assets/inertia-CfO7yToH.js" crossorigin="anonymous" type="module"></script><link rel="modulepreload" href="https://job-seekers.cdn.greenhouse.io/assets/axios_config-CYi15mja.js" as="script" crossorigin="anonymous">
+<link rel="modulepreload" href="https://job-seekers.cdn.greenhouse.io/assets/i18nInstance-DCxlOlkw.js" as="script" crossorigin="anonymous">
+<link rel="modulepreload" href="https://job-seekers.cdn.greenhouse.io/assets/i18n-DGU2f--W.js" as="script" crossorigin="anonymous">
+<link rel="modulepreload" href="https://job-seekers.cdn.greenhouse.io/assets/theme-B60cBfIT.js" as="script" crossorigin="anonymous"><link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/inertia-D-3FCfjw.css" media="screen" />
+<link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/tag_overflow-CW0NNPCw.css" media="screen" />
+<link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/dream_job_icon-BcpXTpUn.css" media="screen" />
+<link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/help_popover-BckW4_td.css" media="screen" />
+<link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/stages-DizgF0lx.css" media="screen" />
+<link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/_colors-Ch4bKHXw.css" media="screen" />
+    <link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/tailwind-n2L7U-yI.css" />
+    <link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/application-B4G1y4lV.css" />
+    <link rel="stylesheet" href="https://job-seekers.cdn.greenhouse.io/assets/sprout-B6UtibUX.css" />
+
+    
+  </head>
+
+  <body>
+    <div id="app" data-page="{&quot;component&quot;:&quot;login&quot;,&quot;props&quot;:{&quot;nonce&quot;:&quot;AIH93u5rk+SZ0ngl/ETEuw==&quot;,&quot;currentUserId&quot;:null,&quot;currentUserEmail&quot;:null,&quot;locationControlSettings&quot;:{&quot;provider&quot;:&quot;pelias&quot;,&quot;apiKey&quot;:&quot;ge-39f1178289d5d0c5&quot;,&quot;baseUrl&quot;:&quot;https://api-geocode-earth-proxy.greenhouse.io/&quot;,&quot;locationTypes&quot;:[&quot;city&quot;,&quot;state&quot;,&quot;country&quot;]},&quot;url&quot;:&quot;/users/sign_in&quot;,&quot;flash&quot;:{},&quot;referrer&quot;:null,&quot;survey&quot;:null,&quot;forethought&quot;:{&quot;enabled&quot;:true,&quot;apiKey&quot;:&quot;b2ada1d0-9ae8-4c32-bfa4-075f247521b8&quot;,&quot;email&quot;:null,&quot;fullName&quot;:null,&quot;loggedIn&quot;:false},&quot;jobBoardToken&quot;:null,&quot;createPath&quot;:&quot;/users/sign_in&quot;,&quot;submitCodePath&quot;:&quot;/users/submit_code&quot;,&quot;ghrUrl&quot;:&quot;https://app.greenhouse.io/users/sign_in&quot;},&quot;url&quot;:&quot;/users/sign_in&quot;,&quot;version&quot;:&quot;0ee406166ba9f079930f3481b99d6e09c2f30432&quot;,&quot;encryptHistory&quot;:true,&quot;clearHistory&quot;:true}"></div>
+
+    
+
+  </body>
+</html>

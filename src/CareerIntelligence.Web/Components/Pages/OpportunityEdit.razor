@@ -58,6 +58,18 @@
                     </InputSelect>
                 </div>
                 <div class="mb-3">
+                    <label class="form-label">Employment type</label>
+                    <InputSelect class="form-select" @bind-Value="_form.EmploymentType">
+                        <option value="@EmploymentType.Unknown">Unknown</option>
+                        <option value="@EmploymentType.FullTime">Full-time</option>
+                        <option value="@EmploymentType.PartTime">Part-time</option>
+                        <option value="@EmploymentType.Contract">Contract</option>
+                        <option value="@EmploymentType.Temporary">Temporary</option>
+                        <option value="@EmploymentType.Internship">Internship</option>
+                        <option value="@EmploymentType.Other">Other</option>
+                    </InputSelect>
+                </div>
+                <div class="mb-3">
                     <label class="form-label">Source URL</label>
                     <InputText class="form-control" @bind-Value="_form.SourceUrl" />
                 </div>
@@ -140,6 +152,7 @@
                 LocationText = details.LocationText,
                 SourceUrl = details.SourceUrl,
                 WorkArrangement = details.WorkArrangement,
+                EmploymentType = details.EmploymentType,
                 RemotePolicyText = details.RemotePolicyText,
                 CompensationText = details.CompensationText,
                 MinimumBaseSalary = details.MinimumBaseSalary,
@@ -171,6 +184,7 @@
                     _form.LocationText,
                     _form.SourceUrl,
                     _form.WorkArrangement,
+                    _form.EmploymentType,
                     _form.RemotePolicyText,
                     _form.CompensationText,
                     _form.MinimumBaseSalary,
@@ -223,6 +237,7 @@
         public string? LocationText { get; set; }
         public string? SourceUrl { get; set; }
         public WorkArrangement WorkArrangement { get; set; } = WorkArrangement.Unknown;
+        public EmploymentType EmploymentType { get; set; } = EmploymentType.Unknown;
         public string? RemotePolicyText { get; set; }
         public string? CompensationText { get; set; }
         public decimal? MinimumBaseSalary { get; set; }

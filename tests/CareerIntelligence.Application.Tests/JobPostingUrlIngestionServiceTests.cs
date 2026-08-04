@@ -1,4 +1,5 @@
 using CareerIntelligence.Application.Opportunities;
+using CareerIntelligence.Domain;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -16,11 +17,11 @@ public sealed class JobPostingUrlIngestionServiceTests
             new WebPageDocument(new Uri("https://example.com/jobs/1"), "text/html", "<html></html>", "Role"),
             "ok"));
         var extractor = new FakeContentExtractor(new JobPageContentExtractionResult(
-            true,
-            "Company\nAcme\n\nDescription\nLead engineering teams across product and platform initiatives with strong collaboration, hiring, and delivery ownership.",
-            JobPageContentSource.JsonLdJobPosting,
-            "Role",
-            []));
+            IsSuccessful: true,
+            ExtractedText: "Company\nAcme\n\nDescription\nLead engineering teams across product and platform initiatives with strong collaboration, hiring, and delivery ownership.",
+            Source: JobPageContentSource.JsonLdJobPosting,
+            PageTitle: "Role",
+            Warnings: []));
         var extractService = new FakeExtractService();
         var service = new JobPostingUrlIngestionService(retriever, extractor, extractService, NullLogger<JobPostingUrlIngestionService>.Instance);
 
@@ -41,7 +42,12 @@ public sealed class JobPostingUrlIngestionServiceTests
             new Uri("https://example.com/jobs/missing"),
             null,
             "The job posting page could not be found. You can paste the posting text instead."));
-        var extractor = new FakeContentExtractor(new JobPageContentExtractionResult(false, null, JobPageContentSource.None, null, []));
+        var extractor = new FakeContentExtractor(new JobPageContentExtractionResult(
+            IsSuccessful: false,
+            ExtractedText: null,
+            Source: JobPageContentSource.None,
+            PageTitle: null,
+            Warnings: []));
         var extractService = new FakeExtractService();
         var service = new JobPostingUrlIngestionService(retriever, extractor, extractService, NullLogger<JobPostingUrlIngestionService>.Instance);
 
@@ -62,13 +68,14 @@ public sealed class JobPostingUrlIngestionServiceTests
             new WebPageDocument(new Uri("https://example.com/jobs/2"), "text/html", "<html></html>", "Role"),
             "ok"));
         var extractor = new FakeContentExtractor(new JobPageContentExtractionResult(
-            false,
-            null,
-            JobPageContentSource.None,
-            "Role",
-            [],
-            JobPageContentFailureReason.IncompleteContent,
-            "The job posting could not be retrieved from this page. You can paste the posting text instead."));
+            IsSuccessful: false,
+            ExtractedText: null,
+            Source: JobPageContentSource.None,
+            PageTitle: "Role",
+            Warnings: [],
+            MetadataHints: null,
+            FailureReason: JobPageContentFailureReason.IncompleteContent,
+            FailureMessage: "The job posting could not be retrieved from this page. You can paste the posting text instead."));
         var extractService = new FakeExtractService();
         var service = new JobPostingUrlIngestionService(retriever, extractor, extractService, NullLogger<JobPostingUrlIngestionService>.Instance);
 
@@ -92,11 +99,11 @@ public sealed class JobPostingUrlIngestionServiceTests
             "ok",
             RedirectCount: 1));
         var extractor = new FakeContentExtractor(new JobPageContentExtractionResult(
-            true,
-            "Role\n\nResponsibilities\nLead multiple teams across engineering delivery, planning, hiring, and cross-functional execution with strong communication.",
-            JobPageContentSource.HtmlMainContent,
-            "Role",
-            []));
+            IsSuccessful: true,
+            ExtractedText: "Role\n\nResponsibilities\nLead multiple teams across engineering delivery, planning, hiring, and cross-functional execution with strong communication.",
+            Source: JobPageContentSource.HtmlMainContent,
+            PageTitle: "Role",
+            Warnings: []));
         var extractService = new FakeExtractService();
         var service = new JobPostingUrlIngestionService(retriever, extractor, extractService, NullLogger<JobPostingUrlIngestionService>.Instance);
 
@@ -105,6 +112,68 @@ public sealed class JobPostingUrlIngestionServiceTests
         outcome.IsSuccessful.Should().BeTrue();
         outcome.FinalUrl.Should().Be(final);
         outcome.Warnings.Should().ContainSingle(x => x.Code == JobPostingUrlIngestionWarningCode.Redirected);
+    }
+
+    [Fact]
+    public async Task Metadata_hints_outrank_weaker_description_inference_during_ingestion()
+    {
+        var retriever = new FakeRetriever(new WebPageRetrievalResult(
+            WebPageRetrievalStatus.Success,
+            new Uri("https://example.com/jobs/3"),
+            new Uri("https://example.com/jobs/3"),
+            new WebPageDocument(new Uri("https://example.com/jobs/3"), "text/html", "<html></html>", "Role"),
+            "ok"));
+
+        var extractionResult = new JobPageContentExtractionResult(
+            IsSuccessful: true,
+            ExtractedText: "ThumbtackToronto, Ontario, Canada\nExpected salary ranges\nFor candidates living in Ontario and British Columbia, the expected salary range for the role is currently $231,200.00 - $299,200.00.",
+            Source: JobPageContentSource.HtmlMainContent,
+            PageTitle: "Role",
+            Warnings: [],
+            MetadataHints: new JobPageMetadataHints(
+                new ExtractedField<string>("Thumbtack", ExtractionConfidence.High, ExtractionSource.Deterministic, "Thumbtack"),
+                new ExtractedField<string>("Senior Engineering Manager, Pro Feedback and Targeting", ExtractionConfidence.High, ExtractionSource.Deterministic, "Senior Engineering Manager, Pro Feedback and Targeting"),
+                new ExtractedField<string>("Toronto, Ontario, Canada", ExtractionConfidence.High, ExtractionSource.Deterministic, "Toronto, Ontario, Canada"),
+                new ExtractedField<WorkArrangement>(WorkArrangement.Remote, ExtractionConfidence.High, ExtractionSource.Deterministic, "Remote"),
+                new ExtractedField<EmploymentType>(EmploymentType.FullTime, ExtractionConfidence.High, ExtractionSource.Deterministic, "Full-time")));
+        var extractor = new FakeContentExtractor(extractionResult);
+
+        var proposal = new JobPostingExtractionOutcome(
+            new JobPostingExtractionResult(
+                new ExtractedField<string>("ThumbtackToronto, Ontario, Canada", ExtractionConfidence.Low, ExtractionSource.Deterministic, "ThumbtackToronto, Ontario, Canada"),
+                new ExtractedField<string>("2+ years of experience in an engineering management role.", ExtractionConfidence.Medium, ExtractionSource.Deterministic, "2+ years of experience in an engineering management role."),
+                new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
+                new ExtractedField<WorkArrangement>(WorkArrangement.Unknown, ExtractionConfidence.None, ExtractionSource.None, null),
+                new ExtractedField<EmploymentType>(EmploymentType.Unknown, ExtractionConfidence.None, ExtractionSource.None, null),
+                new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
+                new ExtractedCompensation(
+                    "For candidates living in Ontario and British Columbia, the expected salary range for the role is currently $231,200.00 - $299,200.00.",
+                    231200,
+                    299200,
+                    null,
+                    ExtractionConfidence.High,
+                    ExtractionSource.Deterministic,
+                    "For candidates living in Ontario and British Columbia, the expected salary range for the role is currently $231,200.00 - $299,200.00."),
+                new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
+                new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null),
+                new ExtractedField<string>(null, ExtractionConfidence.None, ExtractionSource.None, null)),
+            false,
+            false,
+            []);
+
+        var extractService = new FakeExtractService(proposal);
+        var service = new JobPostingUrlIngestionService(retriever, extractor, extractService, NullLogger<JobPostingUrlIngestionService>.Instance);
+
+        var outcome = await service.IngestAsync(new JobPostingUrlIngestionRequest(new Uri("https://example.com/jobs/3")), CancellationToken.None);
+
+        outcome.IsSuccessful.Should().BeTrue();
+        outcome.ExtractionOutcome!.Result.CompanyName.Value.Should().Be("Thumbtack");
+        outcome.ExtractionOutcome.Result.Title.Value.Should().Be("Senior Engineering Manager, Pro Feedback and Targeting");
+        outcome.ExtractionOutcome.Result.Location.Value.Should().Be("Toronto, Ontario, Canada");
+        outcome.ExtractionOutcome.Result.WorkArrangement.Value.Should().Be(WorkArrangement.Remote);
+        outcome.ExtractionOutcome.Result.EmploymentType.Value.Should().Be(EmploymentType.FullTime);
+        outcome.ExtractionOutcome.Result.Compensation.MinimumBaseSalaryValue.Should().Be(231200);
+        outcome.ExtractionOutcome.Result.Compensation.MaximumBaseSalaryValue.Should().Be(299200);
     }
 
     private sealed class FakeRetriever(WebPageRetrievalResult result) : IWebPageRetriever
@@ -120,6 +189,18 @@ public sealed class JobPostingUrlIngestionServiceTests
 
     private sealed class FakeExtractService : IExtractJobPostingService
     {
+        private readonly JobPostingExtractionOutcome _result;
+
+        public FakeExtractService()
+            : this(new JobPostingExtractionOutcome(JobPostingExtractionResult.Empty, false, false, []))
+        {
+        }
+
+        public FakeExtractService(JobPostingExtractionOutcome result)
+        {
+            _result = result;
+        }
+
         public int CallCount { get; private set; }
         public string? LastRawPostingText { get; private set; }
 
@@ -127,7 +208,7 @@ public sealed class JobPostingUrlIngestionServiceTests
         {
             CallCount++;
             LastRawPostingText = rawPostingText;
-            return Task.FromResult(new JobPostingExtractionOutcome(JobPostingExtractionResult.Empty, false, false, []));
+            return Task.FromResult(_result);
         }
     }
 }

@@ -10,6 +10,7 @@ public sealed record OpportunityDetailsDto(
     string? LocationText,
     string? SourceUrl,
     WorkArrangement WorkArrangement,
+    EmploymentType EmploymentType,
     string? RemotePolicyText,
     string? CompensationText,
     decimal? MinimumBaseSalary,

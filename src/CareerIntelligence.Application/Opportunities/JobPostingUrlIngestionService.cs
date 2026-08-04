@@ -65,6 +65,10 @@ public sealed class JobPostingUrlIngestionService(
         }
 
         var proposal = await extractJobPostingService.ExtractAsync(extractionResult.ExtractedText, cancellationToken);
+        proposal = proposal with
+        {
+            Result = proposal.Result.MergeWithMetadataHints(extractionResult.MetadataHints)
+        };
         var warnings = MapWarnings(retrievalResult, extractionResult);
 
         logger.LogInformation(

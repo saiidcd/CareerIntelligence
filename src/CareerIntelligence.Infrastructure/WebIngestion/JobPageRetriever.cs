@@ -113,6 +113,8 @@ internal sealed class JobPageRetriever(
                     return Failure(WebPageRetrievalStatus.EmptyContent, sourceUrl, currentUrl, "This page did not contain a complete public job posting. Please paste the posting text instead.", redirectCount, bodyBytes.Length);
                 }
 
+                await DumpRetrievedContentAsync(currentUrl, contentType, content, timeoutCts.Token);
+
                 logger.LogInformation(
                     "Retrieved job page {Url}. ContentType={ContentType} Bytes={Bytes} RedirectCount={RedirectCount}.",
                     SanitizeUrl(currentUrl),
@@ -177,6 +179,54 @@ internal sealed class JobPageRetriever(
         }
 
         return Encoding.UTF8.GetString(bodyBytes);
+    }
+
+    private async Task DumpRetrievedContentAsync(
+        Uri currentUrl,
+        string? contentType,
+        string content,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(options.DebugDumpDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            var dumpDirectory = Path.GetFullPath(options.DebugDumpDirectory);
+            Directory.CreateDirectory(dumpDirectory);
+
+            var extension = string.Equals(contentType, "text/plain", StringComparison.OrdinalIgnoreCase)
+                ? ".txt"
+                : ".html";
+
+            var safeStem = BuildSafeFileStem(currentUrl);
+            var latestPath = Path.Combine(dumpDirectory, $"latest{extension}");
+            var timestampedPath = Path.Combine(
+                dumpDirectory,
+                $"{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{safeStem}{extension}");
+
+            await File.WriteAllTextAsync(latestPath, content, Encoding.UTF8, cancellationToken);
+            await File.WriteAllTextAsync(timestampedPath, content, Encoding.UTF8, cancellationToken);
+
+            logger.LogInformation(
+                "Wrote raw retrieved job page dump to {LatestPath} and {TimestampedPath}.",
+                latestPath,
+                timestampedPath);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to write raw retrieved job page dump for {Url}.", SanitizeUrl(currentUrl));
+        }
+    }
+
+    private static string BuildSafeFileStem(Uri uri)
+    {
+        var raw = $"{uri.Host}{uri.AbsolutePath}".Trim('/').Replace('/', '-');
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(raw.Select(ch => invalid.Contains(ch) ? '-' : ch).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? "job-page" : cleaned;
     }
 
     private static WebPageRetrievalResult? MapStatusFailure(

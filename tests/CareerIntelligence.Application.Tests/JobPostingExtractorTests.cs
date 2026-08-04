@@ -244,9 +244,9 @@ public sealed class JobPostingExtractorTests
             Base salary: CAD 180,000 to 220,000 plus bonus.
             """);
 
-        result.Compensation.Currency.Should().Be("CAD");
-        result.Compensation.MinimumBaseSalary.Should().Be(180000);
-        result.Compensation.MaximumBaseSalary.Should().Be(220000);
+        result.Compensation.CurrencyValue.Should().Be("CAD");
+        result.Compensation.MinimumBaseSalaryValue.Should().Be(180000);
+        result.Compensation.MaximumBaseSalaryValue.Should().Be(220000);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class JobPostingExtractorTests
             Annual salary USD 190,000 - 230,000.
             """);
 
-        result.Compensation.Currency.Should().Be("USD");
+        result.Compensation.CurrencyValue.Should().Be("USD");
     }
 
     [Fact]
@@ -270,8 +270,9 @@ public sealed class JobPostingExtractorTests
             Base salary: $180,000 - $220,000.
             """);
 
-        result.Compensation.Currency.Should().BeNull();
-        result.Compensation.Confidence.Should().Be(ExtractionConfidence.Low);
+        result.Compensation.CurrencyValue.Should().BeNull();
+        result.Compensation.MinimumBaseSalaryValue.Should().Be(180000);
+        result.Compensation.MaximumBaseSalaryValue.Should().Be(220000);
     }
 
     [Fact]
@@ -283,8 +284,8 @@ public sealed class JobPostingExtractorTests
             180k-220k CAD base salary.
             """);
 
-        result.Compensation.MinimumBaseSalary.Should().Be(180000);
-        result.Compensation.MaximumBaseSalary.Should().Be(220000);
+        result.Compensation.MinimumBaseSalaryValue.Should().Be(180000);
+        result.Compensation.MaximumBaseSalaryValue.Should().Be(220000);
     }
 
     [Fact]
@@ -296,7 +297,7 @@ public sealed class JobPostingExtractorTests
             Pay range: $80/hour.
             """);
 
-        result.Compensation.MinimumBaseSalary.Should().BeNull();
+        result.Compensation.MinimumBaseSalaryValue.Should().BeNull();
     }
 
     [Fact]
@@ -308,7 +309,7 @@ public sealed class JobPostingExtractorTests
             Eligible for a 20% annual bonus.
             """);
 
-        result.Compensation.MinimumBaseSalary.Should().BeNull();
+        result.Compensation.MinimumBaseSalaryValue.Should().BeNull();
     }
 
     [Fact]
@@ -320,7 +321,68 @@ public sealed class JobPostingExtractorTests
             10+ years of experience leading software teams.
             """);
 
-        result.Compensation.MinimumBaseSalary.Should().BeNull();
+        result.Compensation.MinimumBaseSalaryValue.Should().BeNull();
+    }
+
+    [Fact]
+    public void Employment_type_is_extracted_separately_from_work_arrangement()
+    {
+        var result = _extractor.Extract(
+            """
+            Senior Engineering Manager
+            Remote
+            Full-time
+            """);
+
+        result.WorkArrangement.Value.Should().Be(WorkArrangement.Remote);
+        result.EmploymentType.Value.Should().Be(EmploymentType.FullTime);
+    }
+
+    [Fact]
+    public void Ontario_bc_salary_sentence_preserves_range_and_infers_cad_conservatively()
+    {
+        var result = _extractor.Extract(
+            """
+            Expected salary ranges
+            For candidates living in Ontario and British Columbia, the expected salary range for the role is currently $231,200.00 - $299,200.00.
+            """);
+
+        result.Compensation.MinimumBaseSalaryValue.Should().Be(231200);
+        result.Compensation.MaximumBaseSalaryValue.Should().Be(299200);
+        result.Compensation.CurrencyValue.Should().Be("CAD");
+        result.Compensation.Currency.Confidence.Should().Be(ExtractionConfidence.Medium);
+    }
+
+    [Fact]
+    public void Thumbtack_style_required_heading_stops_before_salary_section()
+    {
+        var result = _extractor.Extract(
+            """
+            In order to be successful, you must bring
+            - 2+ years of engineering management experience
+            - 5+ years building software at scale
+
+            Expected salary ranges
+            For candidates living in Ontario and British Columbia, the expected salary range for the role is currently $231,200.00 - $299,200.00.
+            """);
+
+        result.RequiredQualifications.Value.Should().Contain("engineering management");
+        result.RequiredQualifications.Value.Should().NotContain("Expected salary ranges");
+        result.RequiredQualifications.Value.Should().NotContain("$231,200.00");
+    }
+
+    [Fact]
+    public void Applicant_telemetry_is_not_treated_as_salary_or_remote_policy()
+    {
+        var result = _extractor.Extract(
+            """
+            4 days ago
+            38 applicants
+            Set alert
+            """);
+
+        result.Compensation.MinimumBaseSalaryValue.Should().BeNull();
+        result.RemotePolicyText.Value.Should().BeNull();
     }
 
     [Fact]

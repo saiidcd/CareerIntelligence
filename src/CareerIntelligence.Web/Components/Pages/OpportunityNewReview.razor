@@ -91,6 +91,15 @@
                         <option value="@WorkArrangement.Hybrid">Hybrid</option>
                         <option value="@WorkArrangement.OnSite">On-site</option>
                     </InputSelect>)
+                    @FieldBlock("Employment Type", DraftState.ExtractionResult.EmploymentType, @<InputSelect class="form-select" @bind-Value="DraftState.ReviewDraft.EmploymentType">
+                        <option value="@EmploymentType.Unknown">Unknown</option>
+                        <option value="@EmploymentType.FullTime">Full-time</option>
+                        <option value="@EmploymentType.PartTime">Part-time</option>
+                        <option value="@EmploymentType.Contract">Contract</option>
+                        <option value="@EmploymentType.Temporary">Temporary</option>
+                        <option value="@EmploymentType.Internship">Internship</option>
+                        <option value="@EmploymentType.Other">Other</option>
+                    </InputSelect>)
                     @FieldBlock("Remote Policy", DraftState.ExtractionResult.RemotePolicyText, @<InputTextArea class="form-control compact-textarea" @bind-Value="DraftState.ReviewDraft.RemotePolicyText" />)
                     @FieldBlock("Compensation Text", DraftState.ExtractionResult.Compensation, @<InputTextArea class="form-control compact-textarea" @bind-Value="DraftState.ReviewDraft.CompensationText" />)
 
@@ -98,11 +107,11 @@
                         <div class="field-header">
                             <div>
                                 <label class="form-label">Minimum Base Salary</label>
-                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.MinimumBaseSalary.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.MinimumBaseSalary.Confidence)</p>
                             </div>
-                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
+                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.MinimumBaseSalary.Evidence))
                             {
-                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Evidence</p>
+                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.MinimumBaseSalary.Evidence</p>
                             }
                         </div>
                         <InputNumber class="form-control" @bind-Value="DraftState.ReviewDraft.MinimumBaseSalary" />
@@ -112,11 +121,11 @@
                         <div class="field-header">
                             <div>
                                 <label class="form-label">Maximum Base Salary</label>
-                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.MaximumBaseSalary.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.MaximumBaseSalary.Confidence)</p>
                             </div>
-                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
+                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.MaximumBaseSalary.Evidence))
                             {
-                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Evidence</p>
+                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.MaximumBaseSalary.Evidence</p>
                             }
                         </div>
                         <InputNumber class="form-control" @bind-Value="DraftState.ReviewDraft.MaximumBaseSalary" />
@@ -126,11 +135,11 @@
                         <div class="field-header">
                             <div>
                                 <label class="form-label">Currency</label>
-                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Confidence)</p>
+                                <p class="confidence-copy">@DescribeSource(DraftState.ExtractionResult.Compensation.Currency.Source) | @DescribeConfidence(DraftState.ExtractionResult.Compensation.Currency.Confidence)</p>
                             </div>
-                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Evidence))
+                            @if (!string.IsNullOrWhiteSpace(DraftState.ExtractionResult.Compensation.Currency.Evidence))
                             {
-                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Evidence</p>
+                                <p class="field-evidence">@DraftState.ExtractionResult.Compensation.Currency.Evidence</p>
                             }
                         </div>
                         <InputText class="form-control" @bind-Value="DraftState.ReviewDraft.CompensationCurrency" />
@@ -172,6 +181,7 @@
                     draft.LocationText,
                     DraftState.SourceUrl,
                     draft.WorkArrangement,
+                    draft.EmploymentType,
                     draft.RemotePolicyText,
                     draft.CompensationText,
                     draft.MinimumBaseSalary,

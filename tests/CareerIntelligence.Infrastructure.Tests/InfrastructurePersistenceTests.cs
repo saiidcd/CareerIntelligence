@@ -103,9 +103,13 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         var details = await store.GetDetailsAsync(result.OpportunityId, CancellationToken.None);
 
         summaries.Should().ContainSingle();
+        summaries[0].Score.Should().NotBeNull();
+        summaries[0].CompletenessStatus.Should().NotBeNull();
         details.Should().NotBeNull();
         details!.CurrentEvaluation.Should().NotBeNull();
         details.CurrentEvaluation!.Findings.Should().NotBeEmpty();
+        details.CurrentEvaluation.ObservedScore.Should().BeGreaterThan(0);
+        details.CurrentEvaluation.PotentialScore.Should().BeGreaterThanOrEqualTo(details.CurrentEvaluation.ObservedScore);
         details.EvaluationCount.Should().Be(1);
     }
 
@@ -130,6 +134,8 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         details!.CurrentEvaluation.Should().NotBeNull();
         details.CurrentEvaluation!.EvaluationId.Should().Be(edited.Id);
         details.CurrentEvaluation.Trigger.Should().Be(EvaluationTrigger.OpportunityEdited);
+        details.CurrentEvaluation.ObservedScore.Should().Be(85);
+        details.CurrentEvaluation.PotentialScore.Should().Be(85);
         details.EvaluationCount.Should().Be(2);
         details.EvaluationHistory.Select(x => x.EvaluationId).Should().ContainInOrder(edited.Id, initial.Id);
     }
@@ -195,6 +201,9 @@ public sealed class InfrastructurePersistenceTests : IDisposable
             var evaluation = await db.JobEvaluations.SingleAsync(x => x.Id == evaluationId);
             evaluation.Trigger.Should().Be(EvaluationTrigger.InitialSubmission);
             evaluation.EvaluatorVersion.Should().Be(LegacyEvaluatorVersion);
+            evaluation.ObservedScore.Should().Be(78);
+            evaluation.PotentialScore.Should().Be(78);
+            evaluation.CompletenessStatus.Should().Be(EvaluationCompletenessStatus.Unknown);
 
             var store = new OpportunityStore(db);
             var details = await store.GetDetailsAsync(opportunityId, CancellationToken.None);
@@ -203,7 +212,38 @@ public sealed class InfrastructurePersistenceTests : IDisposable
             details.CurrentEvaluation.Should().NotBeNull();
             details.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.InitialSubmission);
             details.CurrentEvaluation.EvaluatorVersion.Should().Be(LegacyEvaluatorVersion);
+            details.CurrentEvaluation.CompletenessStatus.Should().Be(EvaluationCompletenessStatus.Unknown);
         }
+    }
+
+    [Fact]
+    public async Task Summary_projection_includes_provisional_status()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+
+        var opportunity = CreateOpportunity();
+        opportunity.AttachEvaluation(CreateEvaluation(
+            opportunity.Id,
+            DateTimeOffset.UtcNow,
+            82,
+            EvaluationTrigger.ManualReevaluation,
+            observedScore: 82,
+            potentialScore: 92,
+            evidenceCompletenessPercent: 68,
+            completenessStatus: EvaluationCompletenessStatus.PartiallyComplete,
+            isProvisional: true));
+        db.Opportunities.Add(opportunity);
+        await db.SaveChangesAsync();
+
+        var store = new OpportunityStore(db);
+        var summaries = await store.GetAllSummariesAsync(CancellationToken.None);
+
+        summaries.Should().ContainSingle();
+        summaries[0].Score.Should().Be(82);
+        summaries[0].PotentialScore.Should().Be(92);
+        summaries[0].IsProvisional.Should().BeTrue();
+        summaries[0].CompletenessStatus.Should().Be(EvaluationCompletenessStatus.PartiallyComplete);
     }
 
     [Fact]
@@ -286,7 +326,16 @@ public sealed class InfrastructurePersistenceTests : IDisposable
             null,
             contentHash);
 
-    private static JobEvaluation CreateEvaluation(Guid opportunityId, DateTimeOffset evaluatedAt, int totalScore, EvaluationTrigger trigger)
+    private static JobEvaluation CreateEvaluation(
+        Guid opportunityId,
+        DateTimeOffset evaluatedAt,
+        int totalScore,
+        EvaluationTrigger trigger,
+        int? observedScore = null,
+        int? potentialScore = null,
+        int evidenceCompletenessPercent = 0,
+        EvaluationCompletenessStatus completenessStatus = EvaluationCompletenessStatus.Unknown,
+        bool isProvisional = false)
     {
         var evaluationId = Guid.NewGuid();
         return new JobEvaluation(
@@ -299,7 +348,12 @@ public sealed class InfrastructurePersistenceTests : IDisposable
             evaluatedAt,
             trigger,
             DeterministicOpportunityEvaluator.CurrentEvaluatorVersion,
-            [new EvaluationFinding(Guid.NewGuid(), evaluationId, FindingType.Strength, "Title", "Leadership match", 20, "director")]);
+            [new EvaluationFinding(Guid.NewGuid(), evaluationId, FindingType.Strength, "Title", "Leadership match", 20, "director")],
+            observedScore,
+            potentialScore,
+            evidenceCompletenessPercent,
+            completenessStatus,
+            isProvisional);
     }
 
     private sealed class TestSystemClock(DateTimeOffset utcNow) : ISystemClock
