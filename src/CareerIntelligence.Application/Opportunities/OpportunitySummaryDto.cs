@@ -7,6 +7,9 @@ public sealed record OpportunitySummaryDto(
     string CompanyName,
     string Title,
     int? Score,
+    int? PotentialScore,
     Recommendation? Recommendation,
+    bool IsProvisional,
+    EvaluationCompletenessStatus? CompletenessStatus,
     OpportunityStatus Status,
     DateTimeOffset SubmittedAt);

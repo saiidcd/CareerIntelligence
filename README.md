@@ -16,6 +16,8 @@ Career Intelligence is a job-opportunity review app for capturing a posting, pre
 - Edit an existing opportunity and automatically create a new deterministic evaluation when meaningful fields change
 - Preserve immutable evaluation history and surface the newest evaluation as the current one
 - Manually trigger deterministic re-evaluation from the opportunity details page
+- Distinguish missing evidence from negative evidence so incomplete postings are not treated as confirmed mismatches
+- Surface observed fit, potential fit, evidence completeness, and provisional recommendations
 
 ## Prerequisites
 
@@ -72,6 +74,22 @@ dotnet ef migrations add AddEmploymentType --project .\src\CareerIntelligence.In
 ```
 
 Existing opportunities created before this migration are upgraded with `EmploymentType.Unknown`, and historical evaluations remain unchanged.
+
+The latest migration for the evaluation-completeness slice is:
+
+```powershell
+dotnet ef migrations add AddEvaluationCompleteness --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj --startup-project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+```
+
+Existing evaluations created before this migration are backfilled conservatively with:
+
+- `ObservedScore = TotalScore`
+- `PotentialScore = TotalScore`
+- `EvidenceCompletenessPercent = 0`
+- `CompletenessStatus = Unknown`
+- `IsProvisional = false`
+
+This preserves history without pretending older evaluations were measured with the new completeness rules.
 
 ## Launch
 
@@ -362,8 +380,25 @@ dotnet test .\CareerIntelligence.sln
 - `InitialSubmission`, `OpportunityEdited`, and `ManualReevaluation` are stored explicitly as evaluation triggers.
 - Evaluation history is immutable; the current evaluation is the newest one by evaluation timestamp, with ID as the tie-breaker.
 - Editing only the source URL updates the opportunity record but does not trigger a fresh evaluation.
-- New evaluations created by this slice use evaluator version `deterministic-v3`.
+- New evaluations created by this slice use evaluator version `deterministic-v4`.
 - Historical evaluations keep their original stored evaluator version.
+- `TotalScore` remains as the persisted backward-compatible observed score.
+- `ObservedScore` is the score supported by confirmed evidence.
+- `PotentialScore` is an upper-bound estimate of how high the role could score if missing evidence later turns favorable. It is not a prediction.
+- `EvidenceCompletenessPercent` measures how much of the structured evaluation surface was available.
+- `CompletenessStatus` uses deterministic thresholds:
+  - `0-39`: `Incomplete`
+  - `40-69`: `PartiallyComplete`
+  - `70-89`: `SubstantiallyComplete`
+  - `90-100`: `Complete`
+- `Unknown` completeness is reserved for legacy evaluations that predate completeness measurement.
+- Principle: `Unknown is not the same as negative.`
+- Missing work arrangement, location eligibility, compensation, responsibilities, or qualifications create `Unknown` findings with zero negative score impact instead of confirmed mismatch penalties.
+- Apply recommendations are blocked when critical eligibility is still unknown:
+  - remote status for remote-only searches
+  - Canadian location eligibility
+  - compensation confirmation when the profile minimum salary is a hard requirement
+- In those cases the UI shows `Review - provisional` so the user can confirm eligibility before treating the role as apply-ready.
 
 ## Extraction Notes
 

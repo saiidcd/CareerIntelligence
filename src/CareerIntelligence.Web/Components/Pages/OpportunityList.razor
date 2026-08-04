@@ -33,8 +33,9 @@
                     <tr>
                         <th>Company</th>
                         <th>Title</th>
-                        <th>Score</th>
+                        <th>Observed</th>
                         <th>Recommendation</th>
+                        <th>Signal</th>
                         <th>Status</th>
                         <th>Submitted</th>
                         <th></th>
@@ -47,7 +48,8 @@
                         <td>@item.CompanyName</td>
                         <td>@item.Title</td>
                         <td>@(item.Score?.ToString() ?? "-")</td>
-                        <td>@(item.Recommendation?.ToString() ?? "-")</td>
+                        <td>@GetRecommendationLabel(item)</td>
+                        <td>@GetSignalLabel(item)</td>
                         <td>@item.Status</td>
                         <td>@item.SubmittedAt.LocalDateTime.ToString("yyyy-MM-dd")</td>
                         <td><a class="btn btn-sm btn-outline-primary" href="@($"/opportunities/{item.Id}")">Details</a></td>
@@ -66,4 +68,18 @@
     {
         _items = await QueryService.GetAllAsync(CancellationToken.None);
     }
+
+    private static string GetRecommendationLabel(OpportunitySummaryDto item)
+        => item.Recommendation is null
+            ? "-"
+            : item.IsProvisional
+                ? $"{item.Recommendation} - provisional"
+                : item.Recommendation.ToString()!;
+
+    private static string GetSignalLabel(OpportunitySummaryDto item)
+        => item.IsProvisional
+            ? "Provisional"
+            : item.CompletenessStatus is { } status && status != EvaluationCompletenessStatus.Complete
+                ? status.ToString()
+                : "-";
 }

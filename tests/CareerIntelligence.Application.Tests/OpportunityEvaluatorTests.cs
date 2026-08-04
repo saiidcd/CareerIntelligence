@@ -11,64 +11,163 @@ public sealed class OpportunityEvaluatorTests
     private readonly CareerProfile _profile = CreateProfile();
 
     [Fact]
-    public void Strong_director_healthcare_saas_role_is_apply()
+    public void Complete_strong_role_is_apply_without_provisional_flag()
     {
         var opportunity = CreateOpportunity(
             "Director of Engineering",
-            "Remote anywhere in Canada. Lead multiple teams in a healthcare technology SaaS company. Own engineering strategy, hiring and coaching, analytics, data platform, enterprise architecture. CAD 210000 - 240000 base.");
+            "Remote anywhere in Canada. Lead multiple teams in a healthcare technology SaaS company.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Lead multiple teams, set engineering strategy, and partner cross-functionally across product and design.",
+            requiredQualificationsText: "Experience in healthcare technology, SaaS, analytics, data platform, enterprise architecture, and hiring and coaching.",
+            preferredQualificationsText: "Developer productivity and workflow automation experience.");
 
         var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
 
         evaluation.Recommendation.Should().Be(Recommendation.Apply);
-        evaluation.TotalScore.Should().BeInRange(80, 100);
+        evaluation.ObservedScore.Should().BeInRange(80, 100);
+        evaluation.PotentialScore.Should().Be(evaluation.ObservedScore);
+        evaluation.EvidenceCompletenessPercent.Should().Be(100);
+        evaluation.CompletenessStatus.Should().Be(EvaluationCompletenessStatus.Complete);
+        evaluation.IsProvisional.Should().BeFalse();
         evaluation.Findings.Should().Contain(x => x.Category == "Compensation" && x.Type == FindingType.Strength);
     }
 
     [Fact]
-    public void Senior_manager_data_platform_role_without_salary_is_review_or_apply_with_comp_unknown()
+    public void Missing_compensation_creates_unknown_finding_without_negative_impact()
     {
         var opportunity = CreateOpportunity(
             "Senior Engineering Manager",
-            "Remote. Lead multiple teams across a data platform and analytics organization. Build distributed systems and technical strategy for enterprise software.");
+            "Remote across Canada. Lead multiple teams across a data platform and analytics organization.",
+            locationText: "Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote across Canada",
+            responsibilitiesText: "Lead multiple teams across a data platform and analytics organization and set technical strategy.",
+            requiredQualificationsText: "Distributed systems, enterprise software, and people leadership experience.");
 
         var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
 
-        evaluation.Recommendation.Should().BeOneOf(Recommendation.Review, Recommendation.Apply);
-        evaluation.Findings.Should().Contain(x => x.Category == "Compensation" && x.Type == FindingType.Unknown);
+        evaluation.Findings.Should().ContainSingle(x => x.Category == "Compensation" && x.Type == FindingType.Unknown && x.ScoreImpact == 0);
+        evaluation.Findings.Should().NotContain(x => x.Category == "Compensation" && x.Type == FindingType.Concern);
+        evaluation.EvidenceCompletenessPercent.Should().BeLessThan(100);
     }
 
     [Fact]
-    public void Staff_engineer_role_scores_low()
-    {
-        var opportunity = CreateOpportunity(
-            "Staff Software Engineer",
-            "Remote in Canada. Individual contributor role focused on hands-on coding and daily implementation.");
-
-        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
-
-        evaluation.Recommendation.Should().BeOneOf(Recommendation.Skip, Recommendation.Investigate);
-        evaluation.TotalScore.Should().BeInRange(0, 50);
-    }
-
-    [Fact]
-    public void Director_of_sre_role_gets_infrastructure_concerns()
-    {
-        var opportunity = CreateOpportunity(
-            "Director of SRE",
-            "Remote in Canada. Own site reliability engineering, Kubernetes, and low-level infrastructure across the platform.");
-
-        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
-
-        evaluation.Findings.Should().Contain(x => x.Type == FindingType.Concern && (x.Category == "Capability" || x.Category == "Negative Indicators"));
-        evaluation.TotalScore.Should().BeLessThan(70);
-    }
-
-    [Fact]
-    public void Us_only_director_role_forces_skip()
+    public void Missing_required_qualifications_lowers_completeness_without_creating_mismatch()
     {
         var opportunity = CreateOpportunity(
             "Director of Engineering",
-            "Remote. Director of Engineering for a SaaS platform. US residents only. Must reside in the United States.");
+            "Remote anywhere in Canada. Lead multiple teams in healthcare SaaS.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Lead multiple teams and own engineering strategy.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.Findings.Should().Contain(x => x.Category == "Required Qualifications" && x.Type == FindingType.Unknown && x.ScoreImpact == 0);
+        evaluation.Findings.Should().NotContain(x => x.Category == "Required Qualifications" && x.Type == FindingType.Concern);
+        evaluation.EvidenceCompletenessPercent.Should().BeLessThan(100);
+    }
+
+    [Fact]
+    public void Missing_responsibilities_lowers_completeness()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Remote anywhere in Canada. Healthcare SaaS platform role.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            requiredQualificationsText: "Healthcare technology, SaaS, analytics, and people leadership experience.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.Findings.Should().Contain(x => x.Category == "Responsibilities" && x.Type == FindingType.Unknown);
+        evaluation.EvidenceCompletenessPercent.Should().BeLessThan(100);
+    }
+
+    [Fact]
+    public void Missing_remote_status_blocks_apply_for_remote_only_profile()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Leadership role in healthcare SaaS with strong qualifications.",
+            locationText: "Toronto, Ontario, Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Lead multiple teams and set engineering strategy.",
+            requiredQualificationsText: "Healthcare technology, SaaS, analytics, data platform, and hiring leadership.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.ObservedScore.Should().BeGreaterThanOrEqualTo(80);
+        evaluation.Recommendation.Should().Be(Recommendation.Review);
+        evaluation.IsProvisional.Should().BeTrue();
+        evaluation.Findings.Should().Contain(x => x.Category == "Work Arrangement" && x.Type == FindingType.Unknown);
+    }
+
+    [Fact]
+    public void Observed_review_score_with_apply_level_potential_stays_review_and_provisional()
+    {
+        var opportunity = CreateOpportunity(
+            "Senior Engineering Manager",
+            "Leadership role in healthcare SaaS.",
+            locationText: null,
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote role",
+            responsibilitiesText: "Performance management and hiring and coaching.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.ObservedScore.Should().BeInRange(65, 79);
+        evaluation.PotentialScore.Should().BeGreaterThanOrEqualTo(80);
+        evaluation.Recommendation.Should().Be(Recommendation.Review);
+        evaluation.IsProvisional.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Low_observed_score_with_high_potential_becomes_investigate_instead_of_skip()
+    {
+        var opportunity = CreateOpportunity(
+            "Software Engineer",
+            "Implementation role.",
+            workArrangement: WorkArrangement.Unknown);
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.ObservedScore.Should().BeLessThan(45);
+        evaluation.PotentialScore.Should().BeGreaterThanOrEqualTo(65);
+        evaluation.Recommendation.Should().Be(Recommendation.Investigate);
+        evaluation.IsProvisional.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Confirmed_hard_exclusion_still_forces_skip()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Remote. Director of Engineering for a SaaS platform. US residents only. Must reside in the United States.",
+            locationText: "United States",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "US residents only",
+            responsibilitiesText: "Lead multiple teams.",
+            requiredQualificationsText: "SaaS leadership experience.");
 
         var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
 
@@ -77,15 +176,110 @@ public sealed class OpportunityEvaluatorTests
     }
 
     [Fact]
-    public void Remote_role_with_unclear_canadian_eligibility_adds_location_unknown()
+    public void Potential_score_never_falls_below_observed_score()
     {
         var opportunity = CreateOpportunity(
-            "Director of Engineering",
-            "Remote role for a SaaS platform. Lead multiple teams and delivery predictability.");
+            "Director of SRE",
+            "Remote in Canada. Own site reliability engineering, Kubernetes, and low-level infrastructure across the platform.",
+            locationText: "Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote in Canada",
+            compensationText: "CAD 190000 - 220000",
+            minimumBaseSalary: 190000,
+            maximumBaseSalary: 220000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Own site reliability engineering and platform operations.",
+            requiredQualificationsText: "SRE, Kubernetes, and low-level infrastructure expertise.");
 
         var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
 
-        evaluation.Findings.Should().Contain(x => x.Category == "Location" && x.Type == FindingType.Unknown);
+        evaluation.PotentialScore.Should().BeGreaterThanOrEqualTo(evaluation.ObservedScore);
+    }
+
+    [Fact]
+    public void Potential_score_is_clamped_at_100()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Leadership role in healthcare SaaS.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Lead multiple teams and set engineering strategy.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.PotentialScore.Should().BeLessThanOrEqualTo(100);
+    }
+
+    [Fact]
+    public void Missing_optional_preferred_qualifications_has_small_completeness_effect()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Leadership role in healthcare SaaS.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Lead multiple teams and set engineering strategy.",
+            requiredQualificationsText: "Healthcare technology, SaaS, analytics, data platform, and hiring leadership experience.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.EvidenceCompletenessPercent.Should().Be(95);
+        evaluation.CompletenessStatus.Should().Be(EvaluationCompletenessStatus.Complete);
+    }
+
+    [Fact]
+    public void Unknown_currency_with_valid_amounts_is_treated_as_partially_available_compensation()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Leadership role in healthcare SaaS.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "$210000 - $240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: null,
+            responsibilitiesText: "Lead multiple teams and set engineering strategy.",
+            requiredQualificationsText: "Healthcare technology, SaaS, analytics, data platform, and hiring leadership experience.",
+            preferredQualificationsText: "Developer productivity experience.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.Findings.Should().Contain(x => x.Category == "Compensation" && x.Type == FindingType.Unknown);
+        evaluation.EvidenceCompletenessPercent.Should().BeInRange(90, 99);
+    }
+
+    [Fact]
+    public void Deterministic_v4_is_used_for_new_evaluations()
+    {
+        var opportunity = CreateOpportunity(
+            "Director of Engineering",
+            "Leadership role in healthcare SaaS.",
+            locationText: "Toronto, Ontario, Canada",
+            workArrangement: WorkArrangement.Remote,
+            remotePolicyText: "Remote anywhere in Canada",
+            compensationText: "CAD 210000 - 240000 base",
+            minimumBaseSalary: 210000,
+            maximumBaseSalary: 240000,
+            compensationCurrency: "CAD",
+            responsibilitiesText: "Lead multiple teams and set engineering strategy.",
+            requiredQualificationsText: "Healthcare technology, SaaS, analytics, data platform, and hiring leadership experience.");
+
+        var evaluation = Evaluate(opportunity, DateTimeOffset.UtcNow, EvaluationTrigger.InitialSubmission);
+
+        evaluation.EvaluatorVersion.Should().Be(DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
     }
 
     [Fact]
@@ -125,11 +319,41 @@ public sealed class OpportunityEvaluatorTests
     }
 
     [Fact]
+    public async Task Submit_trims_overlong_remote_policy_and_compensation_text_before_save()
+    {
+        var now = new DateTimeOffset(2026, 08, 04, 12, 0, 0, TimeSpan.Zero);
+        var store = new FakeOpportunityStore();
+        var service = new SubmitOpportunityService(store, new FakeCareerProfileStore(_profile), _evaluator, new FakeSystemClock(now));
+        var longRemote = new string('r', 1500);
+        var longCompensation = new string('c', 1500);
+
+        var result = await service.SubmitAsync(
+            new SubmitOpportunityRequest(
+                "Acme",
+                "Director of Engineering",
+                new string('x', 120),
+                "Remote",
+                null,
+                WorkArrangement.Remote,
+                EmploymentType.Unknown,
+                longRemote,
+                longCompensation),
+            CancellationToken.None);
+
+        result.IsDuplicate.Should().BeFalse();
+        store.Added.Should().NotBeNull();
+        store.Added!.RemotePolicyText.Should().HaveLength(1200);
+        store.Added.RemotePolicyText.Should().Be(longRemote[..1200]);
+        store.Added.CompensationText.Should().HaveLength(1200);
+        store.Added.CompensationText.Should().Be(longCompensation[..1200]);
+    }
+
+    [Fact]
     public async Task Edit_creates_new_evaluation_for_meaningful_change_and_preserves_history()
     {
         var originalTimestamp = new DateTimeOffset(2026, 07, 24, 9, 0, 0, TimeSpan.Zero);
         var updatedTimestamp = originalTimestamp.AddDays(1);
-        var opportunity = CreateOpportunity("Director of Engineering", new string('x', 120), originalTimestamp);
+        var opportunity = CreateOpportunity("Director of Engineering", new string('x', 120), submittedAt: originalTimestamp);
         opportunity.AttachEvaluation(Evaluate(opportunity, originalTimestamp, EvaluationTrigger.InitialSubmission));
 
         var store = new FakeOpportunityStore { ExistingById = opportunity };
@@ -154,7 +378,7 @@ public sealed class OpportunityEvaluatorTests
     public async Task Edit_only_source_url_change_does_not_create_new_evaluation()
     {
         var originalTimestamp = new DateTimeOffset(2026, 07, 24, 9, 0, 0, TimeSpan.Zero);
-        var opportunity = CreateOpportunity("Director of Engineering", new string('x', 120), originalTimestamp);
+        var opportunity = CreateOpportunity("Director of Engineering", new string('x', 120), submittedAt: originalTimestamp);
         var originalEvaluation = Evaluate(opportunity, originalTimestamp, EvaluationTrigger.InitialSubmission);
         opportunity.AttachEvaluation(originalEvaluation);
 
@@ -215,7 +439,7 @@ public sealed class OpportunityEvaluatorTests
     {
         var originalTimestamp = new DateTimeOffset(2026, 07, 24, 9, 0, 0, TimeSpan.Zero);
         var manualTimestamp = originalTimestamp.AddDays(1);
-        var opportunity = CreateOpportunity("Director of Engineering", new string('x', 120), originalTimestamp);
+        var opportunity = CreateOpportunity("Director of Engineering", new string('x', 120), submittedAt: originalTimestamp);
         opportunity.AttachEvaluation(Evaluate(opportunity, originalTimestamp, EvaluationTrigger.InitialSubmission));
 
         var store = new FakeOpportunityStore { ExistingById = opportunity };
@@ -253,24 +477,38 @@ public sealed class OpportunityEvaluatorTests
             trigger,
             DeterministicOpportunityEvaluator.CurrentEvaluatorVersion);
 
-    private static Opportunity CreateOpportunity(string title, string posting, DateTimeOffset? submittedAt = null)
+    private static Opportunity CreateOpportunity(
+        string title,
+        string posting,
+        string? locationText = "Remote",
+        string? sourceUrl = null,
+        WorkArrangement workArrangement = WorkArrangement.Unknown,
+        string? remotePolicyText = null,
+        string? compensationText = null,
+        decimal? minimumBaseSalary = null,
+        decimal? maximumBaseSalary = null,
+        string? compensationCurrency = null,
+        string? responsibilitiesText = null,
+        string? requiredQualificationsText = null,
+        string? preferredQualificationsText = null,
+        DateTimeOffset? submittedAt = null)
         => new(
             Guid.NewGuid(),
             new OpportunityDetailsInput(
                 "Acme",
                 title,
                 posting.PadRight(120, '.'),
-                "Remote",
-                null,
-                WorkArrangement.Unknown,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
+                locationText,
+                sourceUrl,
+                workArrangement,
+                remotePolicyText,
+                compensationText,
+                minimumBaseSalary,
+                maximumBaseSalary,
+                compensationCurrency,
+                responsibilitiesText,
+                requiredQualificationsText,
+                preferredQualificationsText,
                 OpportunityContentHasher.ComputeHash("Acme", title, posting.PadRight(120, '.'))),
             submittedAt ?? DateTimeOffset.UtcNow);
 

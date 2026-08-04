@@ -57,8 +57,11 @@ public sealed class OpportunityStore(CareerIntelligenceDbContext dbContext) : IO
                     x.Id,
                     x.CompanyName,
                     x.Title,
-                    currentEvaluation?.TotalScore,
+                    currentEvaluation?.ObservedScore,
+                    currentEvaluation?.PotentialScore,
                     currentEvaluation?.Recommendation,
+                    currentEvaluation?.IsProvisional ?? false,
+                    currentEvaluation?.CompletenessStatus,
                     x.Status,
                     x.SubmittedAt);
             })
@@ -110,6 +113,11 @@ public sealed class OpportunityStore(CareerIntelligenceDbContext dbContext) : IO
                 : new OpportunityEvaluationDetailsDto(
                     currentEvaluation.Id,
                     currentEvaluation.TotalScore,
+                    currentEvaluation.ObservedScore,
+                    currentEvaluation.PotentialScore,
+                    currentEvaluation.EvidenceCompletenessPercent,
+                    currentEvaluation.CompletenessStatus,
+                    currentEvaluation.IsProvisional,
                     currentEvaluation.Recommendation,
                     currentEvaluation.EvaluatedAt,
                     currentEvaluation.Trigger,
@@ -125,6 +133,11 @@ public sealed class OpportunityStore(CareerIntelligenceDbContext dbContext) : IO
                 .Select(e => new OpportunityEvaluationHistorySummaryDto(
                     e.Id,
                     e.TotalScore,
+                    e.ObservedScore,
+                    e.PotentialScore,
+                    e.EvidenceCompletenessPercent,
+                    e.CompletenessStatus,
+                    e.IsProvisional,
                     e.Recommendation,
                     e.EvaluatedAt,
                     e.Trigger,

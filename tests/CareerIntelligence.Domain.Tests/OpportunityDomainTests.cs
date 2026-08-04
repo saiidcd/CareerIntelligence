@@ -136,6 +136,30 @@ public sealed class OpportunityDomainTests
     }
 
     [Fact]
+    public void Overlong_remote_policy_and_compensation_text_are_rejected_by_domain()
+    {
+        var remotePolicy = new string('r', 5000);
+        var compensation = new string('c', 5000);
+
+        var act = () => new Opportunity(
+            Guid.NewGuid(),
+            CreateInput(
+                "Acme",
+                "Director of Engineering",
+                new string('x', 120),
+                "Remote",
+                null,
+                "ABCDEF0123456789",
+                WorkArrangement.Remote,
+                remotePolicy,
+                compensation),
+            DateTimeOffset.UtcNow);
+
+        act.Should().Throw<DomainValidationException>()
+            .WithMessage("*1200 characters or fewer*");
+    }
+
+    [Fact]
     public void Attach_evaluation_preserves_history_and_selects_latest_as_current()
     {
         var opportunity = CreateOpportunity();

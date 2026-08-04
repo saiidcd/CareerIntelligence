@@ -4,6 +4,8 @@ namespace CareerIntelligence.Application.Opportunities;
 
 internal static class OpportunityRequestValidator
 {
+    private const int StructuredSnippetMaxLength = 1200;
+
     public static void ValidateRawPostingText(string rawPostingText)
     {
         if (string.IsNullOrWhiteSpace(rawPostingText) || rawPostingText.Trim().Length < 100)
@@ -104,8 +106,8 @@ internal static class OpportunityRequestValidator
             sourceUrl,
             workArrangement,
             employmentType,
-            remotePolicyText,
-            compensationText,
+            TrimStructuredSnippet(remotePolicyText),
+            TrimStructuredSnippet(compensationText),
             minimumBaseSalary,
             maximumBaseSalary,
             compensationCurrency,
@@ -122,12 +124,25 @@ internal static class OpportunityRequestValidator
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.LocationText), OpportunityContentHasher.Normalize(request.LocationText), StringComparison.Ordinal)
             || opportunity.WorkArrangement != request.WorkArrangement
             || opportunity.EmploymentType != request.EmploymentType
-            || !string.Equals(OpportunityContentHasher.Normalize(opportunity.RemotePolicyText), OpportunityContentHasher.Normalize(request.RemotePolicyText), StringComparison.Ordinal)
-            || !string.Equals(OpportunityContentHasher.Normalize(opportunity.CompensationText), OpportunityContentHasher.Normalize(request.CompensationText), StringComparison.Ordinal)
+            || !string.Equals(OpportunityContentHasher.Normalize(opportunity.RemotePolicyText), OpportunityContentHasher.Normalize(TrimStructuredSnippet(request.RemotePolicyText)), StringComparison.Ordinal)
+            || !string.Equals(OpportunityContentHasher.Normalize(opportunity.CompensationText), OpportunityContentHasher.Normalize(TrimStructuredSnippet(request.CompensationText)), StringComparison.Ordinal)
             || opportunity.MinimumBaseSalary != request.MinimumBaseSalary
             || opportunity.MaximumBaseSalary != request.MaximumBaseSalary
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.CompensationCurrency), OpportunityContentHasher.Normalize(request.CompensationCurrency), StringComparison.Ordinal)
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.ResponsibilitiesText), OpportunityContentHasher.Normalize(request.ResponsibilitiesText), StringComparison.Ordinal)
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.RequiredQualificationsText), OpportunityContentHasher.Normalize(request.RequiredQualificationsText), StringComparison.Ordinal)
             || !string.Equals(OpportunityContentHasher.Normalize(opportunity.PreferredQualificationsText), OpportunityContentHasher.Normalize(request.PreferredQualificationsText), StringComparison.Ordinal);
+
+    private static string? TrimStructuredSnippet(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= StructuredSnippetMaxLength
+            ? trimmed
+            : trimmed[..StructuredSnippetMaxLength].TrimEnd();
+    }
 }

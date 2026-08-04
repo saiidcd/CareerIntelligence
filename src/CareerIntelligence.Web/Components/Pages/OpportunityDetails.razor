@@ -41,11 +41,23 @@
         <div class="details-grid">
             <section class="card-surface stat-card">
                 <span class="stat-label">Recommendation</span>
-                <strong>@(_item.CurrentEvaluation?.Recommendation.ToString() ?? "Pending")</strong>
+                <strong>@GetRecommendationLabel(_item.CurrentEvaluation)</strong>
             </section>
             <section class="card-surface stat-card">
-                <span class="stat-label">Score</span>
-                <strong>@(_item.CurrentEvaluation?.TotalScore.ToString() ?? "-")</strong>
+                <span class="stat-label">Observed Fit</span>
+                <strong>@(_item.CurrentEvaluation?.ObservedScore.ToString() ?? "-")</strong>
+            </section>
+            <section class="card-surface stat-card">
+                <span class="stat-label">Potential Fit</span>
+                <strong>@(_item.CurrentEvaluation?.PotentialScore.ToString() ?? "-")</strong>
+            </section>
+            <section class="card-surface stat-card">
+                <span class="stat-label">Evidence Completeness</span>
+                <strong>@GetCompletenessLabel(_item.CurrentEvaluation)</strong>
+            </section>
+            <section class="card-surface stat-card">
+                <span class="stat-label">Completeness Status</span>
+                <strong>@GetCompletenessStatusLabel(_item.CurrentEvaluation)</strong>
             </section>
             <section class="card-surface stat-card">
                 <span class="stat-label">Status</span>
@@ -72,6 +84,14 @@
                 <strong>@(_item.CurrentEvaluation?.CareerProfileVersion.ToString() ?? "-")</strong>
             </section>
         </div>
+
+        @if (_item.CurrentEvaluation?.IsProvisional == true)
+        {
+            <div class="alert alert-warning">
+                <strong>The recommendation is based on incomplete information.</strong>
+                Missing details may materially change the result.
+            </div>
+        }
 
         <div class="action-row">
             <button class="btn btn-primary" @onclick="() => ChangeStatusAsync(OpportunityStatus.Interested)">Mark Interested</button>
@@ -134,6 +154,27 @@
 
         @if (_item.CurrentEvaluation is not null)
         {
+            @if (_importantUnknowns.Count > 0)
+            {
+                <section class="card-surface finding-group">
+                    <h2>Important Information To Confirm</h2>
+                    @foreach (var finding in _importantUnknowns)
+                    {
+                        <article class="finding-item">
+                            <div class="finding-topline">
+                                <strong>@finding.Category</strong>
+                                <span class="impact">@(finding.ScoreImpact >= 0 ? $"+{finding.ScoreImpact}" : finding.ScoreImpact.ToString())</span>
+                            </div>
+                            <p>@finding.Explanation</p>
+                            @if (!string.IsNullOrWhiteSpace(finding.Evidence))
+                            {
+                                <blockquote>@finding.Evidence</blockquote>
+                            }
+                        </article>
+                    }
+                </section>
+            }
+
             @foreach (var group in _groups)
             {
                 <section class="card-surface finding-group">
@@ -172,7 +213,9 @@
                         <thead>
                             <tr>
                                 <th>Date</th>
-                                <th>Score</th>
+                                <th>Observed</th>
+                                <th>Potential</th>
+                                <th>Completeness</th>
                                 <th>Recommendation</th>
                                 <th>Trigger</th>
                                 <th>Evaluator</th>
@@ -186,8 +229,10 @@
                             var isCurrent = _item.CurrentEvaluation?.EvaluationId == evaluation.EvaluationId;
                             <tr class="@(isCurrent ? "current-history-row" : string.Empty)">
                                 <td>@evaluation.EvaluatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</td>
-                                <td>@evaluation.TotalScore</td>
-                                <td>@evaluation.Recommendation</td>
+                                <td>@evaluation.ObservedScore</td>
+                                <td>@evaluation.PotentialScore</td>
+                                <td>@GetCompletenessLabel(evaluation)</td>
+                                <td>@GetRecommendationLabel(evaluation)</td>
                                 <td>@evaluation.Trigger</td>
                                 <td>@evaluation.EvaluatorVersion</td>
                                 <td>@evaluation.CareerProfileVersion</td>
@@ -214,6 +259,7 @@
     private bool _isLoading = true;
     private bool _isReevaluating;
     private List<IGrouping<string, OpportunityFindingDto>> _groups = [];
+    private List<OpportunityFindingDto> _importantUnknowns = [];
     private string? _message;
     private bool _messageIsSuccess;
 
@@ -221,16 +267,7 @@
     {
         _isLoading = true;
         _item = await QueryService.GetByIdAsync(Id, CancellationToken.None);
-        _groups = (_item?.CurrentEvaluation?.Findings ?? [])
-            .GroupBy(x => x.Type switch
-            {
-                FindingType.Strength => "Strengths",
-                FindingType.Concern => "Concerns",
-                FindingType.Unknown => "Unknowns",
-                FindingType.Exclusion => "Exclusions",
-                _ => "Other"
-            })
-            .ToList();
+        RebuildFindingGroups();
         ApplyQueryMessage();
         _isLoading = false;
     }
@@ -308,7 +345,18 @@
     private async Task RefreshAsync()
     {
         _item = await QueryService.GetByIdAsync(Id, CancellationToken.None);
-        _groups = (_item?.CurrentEvaluation?.Findings ?? [])
+        RebuildFindingGroups();
+        StateHasChanged();
+    }
+
+    private void RebuildFindingGroups()
+    {
+        var findings = (_item?.CurrentEvaluation?.Findings ?? []).ToList();
+        _importantUnknowns = findings
+            .Where(IsImportantUnknown)
+            .ToList();
+        _groups = findings
+            .Where(x => !IsImportantUnknown(x))
             .GroupBy(x => x.Type switch
             {
                 FindingType.Strength => "Strengths",
@@ -318,6 +366,40 @@
                 _ => "Other"
             })
             .ToList();
-        StateHasChanged();
     }
+
+    private static bool IsImportantUnknown(OpportunityFindingDto finding)
+        => finding.Type == FindingType.Unknown
+            && finding.Category is "Work Arrangement" or "Location" or "Compensation" or "Responsibilities" or "Required Qualifications";
+
+    private static string GetRecommendationLabel(OpportunityEvaluationDetailsDto? evaluation)
+        => evaluation is null
+            ? "Pending"
+            : evaluation.IsProvisional
+                ? $"{evaluation.Recommendation} - provisional"
+                : evaluation.Recommendation.ToString();
+
+    private static string GetRecommendationLabel(OpportunityEvaluationHistorySummaryDto evaluation)
+        => evaluation.IsProvisional
+            ? $"{evaluation.Recommendation} - provisional"
+            : evaluation.Recommendation.ToString();
+
+    private static string GetCompletenessLabel(OpportunityEvaluationDetailsDto? evaluation)
+        => evaluation is null
+            ? "-"
+            : evaluation.CompletenessStatus == EvaluationCompletenessStatus.Unknown
+                ? "Legacy / not measured"
+                : $"{evaluation.EvidenceCompletenessPercent}%";
+
+    private static string GetCompletenessLabel(OpportunityEvaluationHistorySummaryDto evaluation)
+        => evaluation.CompletenessStatus == EvaluationCompletenessStatus.Unknown
+            ? "Legacy / not measured"
+            : $"{evaluation.EvidenceCompletenessPercent}%";
+
+    private static string GetCompletenessStatusLabel(OpportunityEvaluationDetailsDto? evaluation)
+        => evaluation is null
+            ? "-"
+            : evaluation.CompletenessStatus == EvaluationCompletenessStatus.Unknown
+                ? "Legacy / not measured"
+                : evaluation.CompletenessStatus.ToString();
 }

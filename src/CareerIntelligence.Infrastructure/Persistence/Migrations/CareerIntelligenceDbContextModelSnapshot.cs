@@ -105,6 +105,11 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                     b.Property<int>("CareerProfileVersion")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CompletenessStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("EvaluatedAt")
                         .HasColumnType("TEXT");
 
@@ -113,8 +118,20 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("EvidenceCompletenessPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsProvisional")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ObservedScore")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("OpportunityId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("PotentialScore")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Recommendation")
                         .IsRequired()
