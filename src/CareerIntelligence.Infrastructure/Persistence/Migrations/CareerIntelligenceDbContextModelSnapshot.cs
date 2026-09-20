@@ -17,6 +17,47 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
 
+            modelBuilder.Entity("CareerIntelligence.Domain.ApplicationActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("JobApplicationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NewStage")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousStage")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobApplicationId", "OccurredAt");
+
+                    b.ToTable("ApplicationActivities", (string)null);
+                });
+
             modelBuilder.Entity("CareerIntelligence.Domain.CareerProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -91,6 +132,66 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                     b.HasIndex("JobEvaluationId");
 
                     b.ToTable("EvaluationFindings", (string)null);
+                });
+
+            modelBuilder.Entity("CareerIntelligence.Domain.JobApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApplicationUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CoverLetterVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrentContactEmail")
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrentContactName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrentStage")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("NextFollowUpAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OpportunityId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResumeVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WaitingOn")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpportunityId")
+                        .IsUnique();
+
+                    b.ToTable("JobApplications", (string)null);
                 });
 
             modelBuilder.Entity("CareerIntelligence.Domain.JobEvaluation", b =>
@@ -275,11 +376,29 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
                     b.ToTable("ProfileKeywords", (string)null);
                 });
 
+            modelBuilder.Entity("CareerIntelligence.Domain.ApplicationActivity", b =>
+                {
+                    b.HasOne("CareerIntelligence.Domain.JobApplication", null)
+                        .WithMany("Activities")
+                        .HasForeignKey("JobApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CareerIntelligence.Domain.EvaluationFinding", b =>
                 {
                     b.HasOne("CareerIntelligence.Domain.JobEvaluation", null)
                         .WithMany("Findings")
                         .HasForeignKey("JobEvaluationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerIntelligence.Domain.JobApplication", b =>
+                {
+                    b.HasOne("CareerIntelligence.Domain.Opportunity", null)
+                        .WithOne()
+                        .HasForeignKey("CareerIntelligence.Domain.JobApplication", "OpportunityId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -305,6 +424,11 @@ namespace CareerIntelligence.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CareerIntelligence.Domain.CareerProfile", b =>
                 {
                     b.Navigation("Keywords");
+                });
+
+            modelBuilder.Entity("CareerIntelligence.Domain.JobApplication", b =>
+                {
+                    b.Navigation("Activities");
                 });
 
             modelBuilder.Entity("CareerIntelligence.Domain.JobEvaluation", b =>

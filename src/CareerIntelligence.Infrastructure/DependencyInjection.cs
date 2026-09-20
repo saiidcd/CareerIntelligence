@@ -1,4 +1,5 @@
 using CareerIntelligence.Application.Abstractions;
+using CareerIntelligence.Application.JobApplications;
 using CareerIntelligence.Application.Opportunities;
 using CareerIntelligence.Infrastructure.Persistence;
 using CareerIntelligence.Infrastructure.WebIngestion;
@@ -17,12 +18,19 @@ public static class DependencyInjection
         services.AddDbContext<CareerIntelligenceDbContext>(options => options.UseSqlite(connectionString));
         services.AddScoped<ISystemClock, SystemClock>();
         services.AddScoped<IOpportunityStore, OpportunityStore>();
+        services.AddScoped<IJobApplicationStore, JobApplicationStore>();
         services.AddScoped<ICareerProfileStore, CareerProfileStore>();
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<ISubmitOpportunityService, SubmitOpportunityService>();
         services.AddScoped<IEditOpportunityService, EditOpportunityService>();
         services.AddScoped<IReevaluateOpportunityService, ReevaluateOpportunityService>();
         services.AddScoped<IOpportunityQueryService, OpportunityQueryService>();
+        services.AddScoped<ICreateApplicationService, CreateApplicationService>();
+        services.AddScoped<IChangeApplicationStageService, ChangeApplicationStageService>();
+        services.AddScoped<IAddApplicationActivityService, AddApplicationActivityService>();
+        services.AddScoped<IUpdateApplicationMetadataService, UpdateApplicationMetadataService>();
+        services.AddScoped<IGetApplicationDetailsService, GetApplicationDetailsService>();
+        services.AddScoped<IListApplicationsService, ListApplicationsService>();
         services.AddScoped<IExtractJobPostingService, ExtractJobPostingService>();
         services.AddScoped<IChangeOpportunityStatusService, ChangeOpportunityStatusService>();
         services.AddScoped<IOpportunityEvaluator, DeterministicOpportunityEvaluator>();

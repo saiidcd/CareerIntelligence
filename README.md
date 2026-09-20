@@ -18,6 +18,8 @@ Career Intelligence is a job-opportunity review app for capturing a posting, pre
 - Manually trigger deterministic re-evaluation from the opportunity details page
 - Distinguish missing evidence from negative evidence so incomplete postings are not treated as confirmed mismatches
 - Surface observed fit, potential fit, evidence completeness, and provisional recommendations
+- Start a 1:1 `JobApplication` from an opportunity and track stage, contact, notes, follow-up, and append-only timeline history
+- Review all applications on `/applications` with active, waiting, interviewing, offer, and closed filters plus overdue follow-up ordering
 
 ## Prerequisites
 
@@ -91,6 +93,14 @@ Existing evaluations created before this migration are backfilled conservatively
 
 This preserves history without pretending older evaluations were measured with the new completeness rules.
 
+The latest migration for the application-tracking slice is:
+
+```powershell
+dotnet ef migrations add AddJobApplications --project .\src\CareerIntelligence.Infrastructure\CareerIntelligence.Infrastructure.csproj --startup-project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
+```
+
+Existing databases are upgraded in place with new `JobApplications` and `ApplicationActivities` tables. Existing opportunities and evaluations remain intact.
+
 ## Launch
 
 ```powershell
@@ -98,6 +108,7 @@ dotnet run --project .\src\CareerIntelligence.Web\CareerIntelligence.Web.csproj
 ```
 
 Open `/opportunities` after launch.
+Open `/applications` to review the application tracker view.
 
 ## Submission Workflow
 
@@ -370,13 +381,34 @@ dotnet test .\CareerIntelligence.sln
 ## Architecture Overview
 
 - `CareerIntelligence.Domain`: aggregates, enums, validation, and content hashing
-- `CareerIntelligence.Application`: deterministic extractor and evaluator plus submit, query, edit, re-evaluation, and status services
+- `CareerIntelligence.Application`: deterministic extractor and evaluator plus submit, query, edit, re-evaluation, status, and application-tracking services
 - `CareerIntelligence.Infrastructure`: EF Core, SQLite, migrations, seeding, and persistence implementations
 - `CareerIntelligence.Web`: Blazor interactive server UI
+
+## Opportunity And Application Tracking
+
+The model is intentionally separated:
+
+```text
+Opportunity
+    |
+    +-- evaluation history
+    |
+    +-- optional 1:1 JobApplication
+              |
+              +-- append-only ApplicationActivity timeline
+```
+
+- `Opportunity` represents a discovered job posting and its evaluation history.
+- `JobApplication` represents the user-managed pursuit of that job.
+- Editing notes or metadata updates the current application record without rewriting the timeline.
+- Stage changes append a `StageChanged` activity automatically and update `LastActivityAt`.
+- Terminal stages such as `Accepted`, `Rejected`, `Withdrawn`, and `Closed` require explicit reopen behavior before moving back into an active pipeline stage.
 
 ## Evaluation Semantics
 
 - Every deterministic run produces a new `JobEvaluation` row linked to the opportunity.
+- Application tracking does not modify historical evaluations; it layers user workflow state on top of the evaluated opportunity.
 - `InitialSubmission`, `OpportunityEdited`, and `ManualReevaluation` are stored explicitly as evaluation triggers.
 - Evaluation history is immutable; the current evaluation is the newest one by evaluation timestamp, with ID as the tie-breaker.
 - Editing only the source URL updates the opportunity record but does not trigger a fresh evaluation.
@@ -414,6 +446,9 @@ dotnet test .\CareerIntelligence.sln
 - Metadata hints are proposals, not trusted domain values.
 - Currency inference is intentionally conservative and does not convert currencies.
 - Manual live-page validation is still required before claiming a specific public page is fixed end-to-end.
+- The application tracker currently supports a single application per opportunity.
+- Follow-up reminders are stored but not automated yet.
+- Timeline entries are append-only, but there is not yet a dedicated “reopen” audit event beyond the stage change itself.
 
 ## Privacy and Logging
 

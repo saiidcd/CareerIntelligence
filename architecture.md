@@ -35,6 +35,24 @@ User confirmation
 - `CompletenessStatus` maps percentage thresholds to `Incomplete`, `PartiallyComplete`, `SubstantiallyComplete`, and `Complete`.
 - Legacy evaluations keep their original version and use `CompletenessStatus.Unknown` rather than being silently treated as fully measured.
 
+## Tracking Model
+
+```text
+Opportunity
+    |
+    +-- JobEvaluation history
+    |
+    +-- optional JobApplication
+              |
+              +-- append-only ApplicationActivity timeline
+```
+
+- `Opportunity` remains the discovered posting plus normalized extracted content.
+- `JobApplication` is a separate aggregate for stage, dates, notes, contact, and reminders.
+- `ApplicationActivity` is append-only and ordered newest-first in the UI.
+- Metadata edits do not rewrite timeline history.
+- Stage changes create timeline entries automatically.
+
 ## Recommendation Rules
 
 - Unknown evidence is not treated as negative evidence.

@@ -65,9 +65,21 @@ User confirmation
 - The evaluator prefers structured fields when available and stamps new evaluations with `deterministic-v2`.
 - Query results are projected to DTOs before they reach the UI.
 - `Opportunity` is the aggregate root and now owns a one-to-many evaluation history rather than a single mutable evaluation reference.
+- `JobApplication` is a separate aggregate linked 1:1 to `Opportunity` so application tracking does not bloat the posting model.
+- `ApplicationActivity` is append-only and captures the application timeline independently from evaluation history.
 - The application layer treats evaluation history as append-only; edits can add a new deterministic evaluation, but they do not overwrite prior results.
+- The application layer treats application activity as append-only; notes and metadata updates mutate the application record, while stage changes and manual activities extend the timeline.
 - The current evaluation is derived from the newest history item by `EvaluatedAt`, then `Id` as a deterministic tie-breaker.
 - `ISystemClock` is the minimal time abstraction used by submit, edit, re-evaluation, and status changes so timestamps remain deterministic in tests.
+
+## Application Tracking Flow
+
+1. The user opens an evaluated opportunity.
+2. The user starts a `JobApplication` in `Interested` or `Applied`.
+3. Metadata such as follow-up date, waiting state, contact, resume version, and notes are stored on the application.
+4. Every meaningful workflow event is appended as an `ApplicationActivity`.
+5. Stage changes create `StageChanged` activities automatically.
+6. `/applications` projects a tracker-centric read model sorted by overdue follow-up, then most recent activity.
 
 ## Extraction Flow
 

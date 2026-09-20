@@ -1,4 +1,5 @@
 using CareerIntelligence.Application.Abstractions;
+using CareerIntelligence.Application.JobApplications;
 using CareerIntelligence.Application.Opportunities;
 using CareerIntelligence.Domain;
 using CareerIntelligence.Infrastructure.Persistence;
@@ -295,6 +296,128 @@ public sealed class InfrastructurePersistenceTests : IDisposable
         saved.Evaluations.Should().HaveCount(2);
         saved.CurrentEvaluation.Should().NotBeNull();
         saved.CurrentEvaluation!.Trigger.Should().Be(EvaluationTrigger.OpportunityEdited);
+    }
+
+    [Fact]
+    public async Task Job_application_persists_metadata_and_projects_timeline_newest_first()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+
+        var opportunity = CreateOpportunity();
+        opportunity.AttachEvaluation(CreateEvaluation(opportunity.Id, DateTimeOffset.UtcNow, 80, EvaluationTrigger.InitialSubmission));
+
+        var application = JobApplication.Start(
+            Guid.NewGuid(),
+            opportunity.Id,
+            ApplicationStage.Interested,
+            new DateTimeOffset(2026, 08, 04, 10, 0, 0, TimeSpan.Zero));
+        application.UpdateMetadata(
+            new DateTimeOffset(2026, 08, 05, 8, 30, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 08, 08, 9, 0, 0, TimeSpan.Zero),
+            WaitingOn.Employer,
+            "Jane Recruiter",
+            "jane@example.com",
+            "resume-v3",
+            "cover-v2",
+            "https://example.com/apply",
+            "Need to follow up after the screen.");
+        application.AddActivity(
+            Guid.NewGuid(),
+            new DateTimeOffset(2026, 08, 06, 13, 0, 0, TimeSpan.Zero),
+            ApplicationActivityType.NoteAdded,
+            "Sent thank-you note",
+            "Included follow-up questions.");
+        application.ChangeStage(
+            ApplicationStage.RecruiterScreen,
+            new DateTimeOffset(2026, 08, 07, 11, 0, 0, TimeSpan.Zero),
+            summary: "Recruiter screen scheduled.");
+
+        db.Opportunities.Add(opportunity);
+        db.JobApplications.Add(application);
+        await db.SaveChangesAsync();
+
+        var store = new JobApplicationStore(db);
+        var details = await store.GetDetailsByOpportunityIdAsync(opportunity.Id, CancellationToken.None);
+
+        details.Should().NotBeNull();
+        details!.WaitingOn.Should().Be(WaitingOn.Employer);
+        details.CurrentContactName.Should().Be("Jane Recruiter");
+        details.CurrentContactEmail.Should().Be("jane@example.com");
+        details.ResumeVersion.Should().Be("resume-v3");
+        details.CoverLetterVersion.Should().Be("cover-v2");
+        details.ApplicationUrl.Should().Be("https://example.com/apply");
+        details.Notes.Should().Be("Need to follow up after the screen.");
+        details.Activities.Select(x => x.Summary).Should().ContainInOrder("Recruiter screen scheduled.", "Sent thank-you note", "Stage changed to Interested.");
+    }
+
+    [Fact]
+    public async Task Application_list_orders_overdue_follow_up_before_recent_activity()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+
+        var overdueOpportunity = CreateOpportunity();
+        overdueOpportunity.AttachEvaluation(CreateEvaluation(overdueOpportunity.Id, DateTimeOffset.UtcNow.AddDays(-2), 88, EvaluationTrigger.InitialSubmission));
+        var recentOpportunity = new Opportunity(
+            Guid.NewGuid(),
+            CreateInput(
+                "Contoso",
+                "VP Engineering",
+                new string('y', 120),
+                "Hybrid",
+                "https://example.com/contoso",
+                OpportunityContentHasher.ComputeHash("Contoso", "VP Engineering", new string('y', 120))),
+            DateTimeOffset.UtcNow.AddDays(-4));
+        recentOpportunity.AttachEvaluation(CreateEvaluation(recentOpportunity.Id, DateTimeOffset.UtcNow.AddDays(-1), 75, EvaluationTrigger.InitialSubmission));
+
+        var overdueApplication = JobApplication.Start(Guid.NewGuid(), overdueOpportunity.Id, ApplicationStage.Applied, new DateTimeOffset(2026, 08, 01, 9, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 08, 01, 9, 0, 0, TimeSpan.Zero));
+        overdueApplication.UpdateMetadata(null, new DateTimeOffset(2026, 08, 03, 9, 0, 0, TimeSpan.Zero), WaitingOn.Employer, null, null, null, null, null, null);
+        overdueApplication.AddActivity(Guid.NewGuid(), new DateTimeOffset(2026, 08, 02, 9, 0, 0, TimeSpan.Zero), ApplicationActivityType.FollowUpSent, "Initial follow-up");
+
+        var recentApplication = JobApplication.Start(Guid.NewGuid(), recentOpportunity.Id, ApplicationStage.RecruiterScreen, new DateTimeOffset(2026, 08, 03, 9, 0, 0, TimeSpan.Zero));
+        recentApplication.UpdateMetadata(null, new DateTimeOffset(2026, 08, 10, 9, 0, 0, TimeSpan.Zero), WaitingOn.Employer, null, null, null, null, null, null);
+        recentApplication.AddActivity(Guid.NewGuid(), new DateTimeOffset(2026, 08, 04, 12, 0, 0, TimeSpan.Zero), ApplicationActivityType.EmployerResponseReceived, "Recruiter replied");
+
+        db.Opportunities.AddRange(overdueOpportunity, recentOpportunity);
+        db.JobApplications.AddRange(overdueApplication, recentApplication);
+        await db.SaveChangesAsync();
+
+        var store = new JobApplicationStore(db);
+        var items = await store.ListAsync(
+            ApplicationListFilter.Active,
+            new DateTimeOffset(2026, 08, 04, 15, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        items.Select(x => x.CompanyName).Should().ContainInOrder("Acme", "Contoso");
+        items[0].IsFollowUpOverdue.Should().BeTrue();
+        items[1].IsFollowUpOverdue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Existing_database_upgrades_to_job_applications_migration()
+    {
+        var opportunityId = Guid.NewGuid();
+
+        await using (var db = CreateContext())
+        {
+            await db.Database.MigrateAsync("20260803232213_AddEvaluationCompleteness");
+
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"INSERT INTO Opportunities (Id, CompanyName, Title, RawPostingText, LocationText, SourceUrl, ContentHash, Status, SubmittedAt, UpdatedAt)
+                   VALUES ({opportunityId}, {"Acme"}, {"Director of Engineering"}, {new string('z', 120)}, {"Remote"}, {"https://example.com/jobs/legacy"}, {"LEGACYHASH0002"}, {"New"}, {DateTimeOffset.UtcNow}, {null});");
+        }
+
+        await using (var db = CreateContext())
+        {
+            await db.Database.MigrateAsync();
+
+            var appliedMigrations = await db.Database.GetAppliedMigrationsAsync();
+            appliedMigrations.Should().Contain(x => x.Contains("AddJobApplications", StringComparison.Ordinal));
+
+            var opportunityExists = await db.Opportunities.AnyAsync(x => x.Id == opportunityId);
+            opportunityExists.Should().BeTrue();
+        }
     }
 
     private CareerIntelligenceDbContext CreateContext() => new(_options);

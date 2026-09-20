@@ -1,0 +1,97 @@
+@page "/applications"
+@inject IListApplicationsService ListApplicationsService
+
+<PageTitle>Applications</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <p class="eyebrow">Application Tracking</p>
+            <h1>Applications</h1>
+            <p class="lede">Track active applications, overdue follow-ups, and interview progress in one place.</p>
+        </div>
+        <div class="action-row compact-actions">
+            <a class="btn btn-outline-secondary" href="/opportunities">Back to opportunities</a>
+        </div>
+    </div>
+
+    <div class="card-surface">
+        <label class="form-label" for="application-filter">Filter</label>
+        <InputSelect id="application-filter" class="form-select" @bind-Value="_filter" @bind-Value:after="ReloadAsync">
+            <option value="@ApplicationListFilter.Active">Active</option>
+            <option value="@ApplicationListFilter.WaitingOnEmployer">Waiting on Employer</option>
+            <option value="@ApplicationListFilter.WaitingOnMe">Waiting on Me</option>
+            <option value="@ApplicationListFilter.Interviewing">Interviewing</option>
+            <option value="@ApplicationListFilter.Offers">Offers</option>
+            <option value="@ApplicationListFilter.Closed">Closed</option>
+        </InputSelect>
+    </div>
+
+    @if (_items is null)
+    {
+        <p>Loading applications...</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="card-surface">
+            <h2>No applications in this view</h2>
+            <p>Create an application from an opportunity to start tracking it here.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card-surface table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Company</th>
+                        <th>Role</th>
+                        <th>Current Stage</th>
+                        <th>Applied</th>
+                        <th>Last Activity</th>
+                        <th>Next Follow Up</th>
+                        <th>Waiting On</th>
+                        <th>Observed Score</th>
+                        <th>Recommendation</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var item in _items)
+                {
+                    <tr>
+                        <td>@item.CompanyName</td>
+                        <td>@item.RoleTitle</td>
+                        <td>@item.CurrentStage</td>
+                        <td>@FormatDate(item.AppliedAt)</td>
+                        <td>@FormatDate(item.LastActivityAt)</td>
+                        <td class="@(item.IsFollowUpOverdue ? "text-danger fw-semibold" : string.Empty)">@FormatDate(item.NextFollowUpAt)</td>
+                        <td>@item.WaitingOn</td>
+                        <td>@(item.ObservedScore?.ToString() ?? "-")</td>
+                        <td>@(item.Recommendation?.ToString() ?? "-")</td>
+                        <td><a class="btn btn-sm btn-outline-primary" href="@($"/opportunities/{item.OpportunityId}")">Open</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private ApplicationListFilter _filter = ApplicationListFilter.Active;
+    private IReadOnlyList<JobApplicationListItemDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _items = await ListApplicationsService.ListAsync(_filter, CancellationToken.None);
+    }
+
+    private static string FormatDate(DateTimeOffset? value)
+        => value?.LocalDateTime.ToString("yyyy-MM-dd HH:mm") ?? "-";
+}

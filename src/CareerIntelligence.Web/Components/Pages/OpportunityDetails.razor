@@ -2,6 +2,11 @@
 @inject IOpportunityQueryService QueryService
 @inject IChangeOpportunityStatusService ChangeStatusService
 @inject IReevaluateOpportunityService ReevaluateOpportunityService
+@inject IGetApplicationDetailsService ApplicationDetailsService
+@inject ICreateApplicationService CreateApplicationService
+@inject IChangeApplicationStageService ChangeApplicationStageService
+@inject IUpdateApplicationMetadataService UpdateApplicationMetadataService
+@inject IAddApplicationActivityService AddApplicationActivityService
 @inject NavigationManager NavigationManager
 @inject ILogger<OpportunityDetails> Logger
 
@@ -28,6 +33,7 @@
                 <p class="lede">@(_item.LocationText ?? "Location not provided")</p>
             </div>
             <div class="action-row compact-actions">
+                <a class="btn btn-outline-secondary" href="/applications">Applications</a>
                 <a class="btn btn-outline-secondary" href="@($"/opportunities/{_item.Id}/edit")">Edit</a>
                 <a class="btn btn-outline-primary" href="/opportunities">Back to list</a>
             </div>
@@ -152,6 +158,214 @@
             </details>
         </section>
 
+        <section class="card-surface finding-group">
+            <div class="history-header">
+                <h2>Application</h2>
+                @if (_application is not null)
+                {
+                    <span>@_application.CurrentStage</span>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_applicationMessage))
+            {
+                <div class="alert @(_applicationMessageIsSuccess ? "alert-success" : "alert-danger")">@_applicationMessage</div>
+            }
+
+            @if (_application is null)
+            {
+                <p>No application has been started.</p>
+                <div class="action-row">
+                    <button class="btn btn-primary" disabled="@_isApplicationBusy" @onclick="StartApplicationAsync">Start Application</button>
+                    <button class="btn btn-outline-primary" disabled="@_isApplicationBusy" @onclick="MarkAppliedAsync">Mark as Applied</button>
+                </div>
+            }
+            else
+            {
+                <div class="details-grid">
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Current Stage</span>
+                        <strong>@_application.CurrentStage</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Applied Date</span>
+                        <strong>@FormatDate(_application.AppliedAt)</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Last Activity</span>
+                        <strong>@FormatDate(_application.LastActivityAt)</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Next Follow Up</span>
+                        <strong>@FormatDate(_application.NextFollowUpAt)</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Waiting On</span>
+                        <strong>@_application.WaitingOn</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Current Contact</span>
+                        <strong>@(_application.CurrentContactName ?? "Not provided")</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Contact Email</span>
+                        <strong>@(_application.CurrentContactEmail ?? "Not provided")</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Resume Version</span>
+                        <strong>@(_application.ResumeVersion ?? "Not provided")</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Cover Letter Version</span>
+                        <strong>@(_application.CoverLetterVersion ?? "Not provided")</strong>
+                    </section>
+                    <section class="card-surface stat-card">
+                        <span class="stat-label">Application URL</span>
+                        <strong>@(_application.ApplicationUrl ?? "Not provided")</strong>
+                    </section>
+                </div>
+
+                <div class="summary-grid">
+                    <EditForm Model="_metadataForm" FormName="application-metadata-form" OnSubmit="HandleMetadataSubmitAsync">
+                        <div class="mb-3">
+                            <label class="form-label">Applied date</label>
+                            <InputDate class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="_metadataForm.AppliedAtLocal" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Next follow-up</label>
+                            <InputDate class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="_metadataForm.NextFollowUpAtLocal" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Waiting on</label>
+                            <InputSelect class="form-select" @bind-Value="_metadataForm.WaitingOn">
+                                <option value="@WaitingOn.None">None</option>
+                                <option value="@WaitingOn.Employer">Employer</option>
+                                <option value="@WaitingOn.Candidate">Candidate</option>
+                            </InputSelect>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Current contact name</label>
+                            <InputText class="form-control" @bind-Value="_metadataForm.CurrentContactName" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Current contact email</label>
+                            <InputText class="form-control" @bind-Value="_metadataForm.CurrentContactEmail" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Resume version</label>
+                            <InputText class="form-control" @bind-Value="_metadataForm.ResumeVersion" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Cover letter version</label>
+                            <InputText class="form-control" @bind-Value="_metadataForm.CoverLetterVersion" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Application URL</label>
+                            <InputText class="form-control" @bind-Value="_metadataForm.ApplicationUrl" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Notes</label>
+                            <InputTextArea class="form-control long-textarea" @bind-Value="_metadataForm.Notes" />
+                        </div>
+                        <button class="btn btn-primary" disabled="@_isApplicationBusy">Save Application Metadata</button>
+                    </EditForm>
+
+                    <EditForm Model="_stageForm" FormName="application-stage-form" OnSubmit="HandleStageSubmitAsync">
+                        <div class="mb-3">
+                            <label class="form-label">New stage</label>
+                            <InputSelect class="form-select" @bind-Value="_stageForm.NewStage">
+                                @foreach (var stage in _allStages)
+                                {
+                                    <option value="@stage">@stage</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Occurred at</label>
+                            <InputDate class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="_stageForm.OccurredAtLocal" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Applied date (required for Applied)</label>
+                            <InputDate class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="_stageForm.AppliedAtLocal" />
+                        </div>
+                        @if (IsTerminalStage(_application.CurrentStage))
+                        {
+                            <div class="form-check mb-3">
+                                <InputCheckbox class="form-check-input" @bind-Value="_stageForm.AllowReopen" />
+                                <label class="form-check-label">Allow reopen from terminal stage</label>
+                            </div>
+                        }
+                        <div class="mb-3">
+                            <label class="form-label">Timeline summary</label>
+                            <InputText class="form-control" @bind-Value="_stageForm.Summary" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Timeline details</label>
+                            <InputTextArea class="form-control compact-textarea" @bind-Value="_stageForm.Details" />
+                        </div>
+                        <button class="btn btn-outline-primary" disabled="@_isApplicationBusy">Change Stage</button>
+                    </EditForm>
+                </div>
+
+                <EditForm Model="_activityForm" FormName="application-activity-form" OnSubmit="HandleActivitySubmitAsync">
+                    <div class="summary-grid">
+                        <div class="mb-3">
+                            <label class="form-label">Activity type</label>
+                            <InputSelect class="form-select" @bind-Value="_activityForm.Type">
+                                @foreach (var activityType in _manualActivityTypes)
+                                {
+                                    <option value="@activityType">@activityType</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Occurred at</label>
+                            <InputDate class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="_activityForm.OccurredAtLocal" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Summary</label>
+                            <InputText class="form-control" @bind-Value="_activityForm.Summary" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Details</label>
+                            <InputTextArea class="form-control compact-textarea" @bind-Value="_activityForm.Details" />
+                        </div>
+                    </div>
+                    <button class="btn btn-outline-secondary" disabled="@_isApplicationBusy">Add Activity</button>
+                </EditForm>
+
+                <div class="history-header">
+                    <h3>Timeline</h3>
+                    <span>@_application.Activities.Count activity item(s)</span>
+                </div>
+                @if (_application.Activities.Count == 0)
+                {
+                    <p>No application activity yet.</p>
+                }
+                else
+                {
+                    @foreach (var activity in _application.Activities)
+                    {
+                        <article class="finding-item">
+                            <div class="finding-topline">
+                                <strong>@activity.Summary</strong>
+                                <span class="impact">@activity.OccurredAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</span>
+                            </div>
+                            <p>@activity.Type</p>
+                            @if (activity.PreviousStage is not null || activity.NewStage is not null)
+                            {
+                                <p>Stage: @(activity.PreviousStage?.ToString() ?? "None") -> @(activity.NewStage?.ToString() ?? "None")</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(activity.Details))
+                            {
+                                <blockquote>@activity.Details</blockquote>
+                            }
+                        </article>
+                    }
+                }
+            }
+        </section>
+
         @if (_item.CurrentEvaluation is not null)
         {
             @if (_importantUnknowns.Count > 0)
@@ -256,19 +470,33 @@
     [Parameter] public Guid Id { get; set; }
 
     private OpportunityDetailsDto? _item;
+    private JobApplicationDetailsDto? _application;
     private bool _isLoading = true;
     private bool _isReevaluating;
+    private bool _isApplicationBusy;
     private List<IGrouping<string, OpportunityFindingDto>> _groups = [];
     private List<OpportunityFindingDto> _importantUnknowns = [];
     private string? _message;
     private bool _messageIsSuccess;
+    private string? _applicationMessage;
+    private bool _applicationMessageIsSuccess;
+    private readonly ApplicationMetadataFormModel _metadataForm = new();
+    private readonly ApplicationStageFormModel _stageForm = new();
+    private readonly ApplicationActivityFormModel _activityForm = new();
+    private readonly ApplicationStage[] _allStages = Enum.GetValues<ApplicationStage>();
+    private readonly ApplicationActivityType[] _manualActivityTypes = Enum
+        .GetValues<ApplicationActivityType>()
+        .Where(x => x != ApplicationActivityType.StageChanged)
+        .ToArray();
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
         _item = await QueryService.GetByIdAsync(Id, CancellationToken.None);
+        _application = await ApplicationDetailsService.GetByOpportunityIdAsync(Id, CancellationToken.None);
         RebuildFindingGroups();
         ApplyQueryMessage();
+        SyncApplicationForms();
         _isLoading = false;
     }
 
@@ -345,8 +573,235 @@
     private async Task RefreshAsync()
     {
         _item = await QueryService.GetByIdAsync(Id, CancellationToken.None);
+        _application = await ApplicationDetailsService.GetByOpportunityIdAsync(Id, CancellationToken.None);
         RebuildFindingGroups();
+        SyncApplicationForms();
         StateHasChanged();
+    }
+
+    private void SyncApplicationForms()
+    {
+        var now = DateTime.Now;
+        _metadataForm.AppliedAtLocal = ToLocalDateTime(_application?.AppliedAt);
+        _metadataForm.NextFollowUpAtLocal = ToLocalDateTime(_application?.NextFollowUpAt);
+        _metadataForm.WaitingOn = _application?.WaitingOn ?? WaitingOn.None;
+        _metadataForm.CurrentContactName = _application?.CurrentContactName;
+        _metadataForm.CurrentContactEmail = _application?.CurrentContactEmail;
+        _metadataForm.ResumeVersion = _application?.ResumeVersion;
+        _metadataForm.CoverLetterVersion = _application?.CoverLetterVersion;
+        _metadataForm.ApplicationUrl = _application?.ApplicationUrl;
+        _metadataForm.Notes = _application?.Notes;
+
+        _stageForm.NewStage = _application?.CurrentStage ?? ApplicationStage.Interested;
+        _stageForm.OccurredAtLocal = now;
+        _stageForm.AppliedAtLocal = ToLocalDateTime(_application?.AppliedAt) ?? now;
+        _stageForm.AllowReopen = false;
+        _stageForm.Summary = null;
+        _stageForm.Details = null;
+
+        _activityForm.Type = ApplicationActivityType.NoteAdded;
+        _activityForm.OccurredAtLocal = now;
+        _activityForm.Summary = string.Empty;
+        _activityForm.Details = null;
+    }
+
+    private async Task StartApplicationAsync()
+        => await CreateApplicationAsync(ApplicationStage.Interested, null);
+
+    private async Task MarkAppliedAsync()
+    {
+        var now = DateTimeOffset.Now;
+        await CreateApplicationAsync(ApplicationStage.Applied, now);
+    }
+
+    private async Task CreateApplicationAsync(ApplicationStage initialStage, DateTimeOffset? appliedAt)
+    {
+        _isApplicationBusy = true;
+        _applicationMessage = null;
+
+        try
+        {
+            var result = await CreateApplicationService.CreateAsync(
+                new CreateApplicationRequest(Id, initialStage, appliedAt, _item?.SourceUrl),
+                CancellationToken.None);
+
+            switch (result.Outcome)
+            {
+                case CreateApplicationOutcome.OpportunityNotFound:
+                    SetApplicationMessage("The opportunity could not be found.", false);
+                    return;
+                case CreateApplicationOutcome.AlreadyExists:
+                    SetApplicationMessage("An application already exists for this opportunity.", false);
+                    await RefreshAsync();
+                    return;
+            }
+
+            await RefreshAsync();
+            SetApplicationMessage(initialStage == ApplicationStage.Applied
+                ? "Application created and marked as applied."
+                : "Application tracking started.", true);
+        }
+        catch (ApplicationValidationException ex)
+        {
+            SetApplicationMessage(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while creating an application for opportunity {OpportunityId}.", Id);
+            SetApplicationMessage("Something went wrong while starting application tracking. Please try again.", false);
+        }
+        finally
+        {
+            _isApplicationBusy = false;
+        }
+    }
+
+    private async Task HandleMetadataSubmitAsync()
+    {
+        if (_application is null)
+        {
+            return;
+        }
+
+        _isApplicationBusy = true;
+        _applicationMessage = null;
+
+        try
+        {
+            var updated = await UpdateApplicationMetadataService.UpdateAsync(
+                _application.Id,
+                new UpdateApplicationMetadataRequest(
+                    ToOffset(_metadataForm.AppliedAtLocal),
+                    ToOffset(_metadataForm.NextFollowUpAtLocal),
+                    _metadataForm.WaitingOn,
+                    _metadataForm.CurrentContactName,
+                    _metadataForm.CurrentContactEmail,
+                    _metadataForm.ResumeVersion,
+                    _metadataForm.CoverLetterVersion,
+                    _metadataForm.ApplicationUrl,
+                    _metadataForm.Notes),
+                CancellationToken.None);
+
+            if (!updated)
+            {
+                SetApplicationMessage("The application could not be found.", false);
+                return;
+            }
+
+            await RefreshAsync();
+            SetApplicationMessage("Application metadata updated.", true);
+        }
+        catch (ApplicationValidationException ex)
+        {
+            SetApplicationMessage(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while updating application metadata for opportunity {OpportunityId}.", Id);
+            SetApplicationMessage("Something went wrong while saving the application metadata. Please try again.", false);
+        }
+        finally
+        {
+            _isApplicationBusy = false;
+        }
+    }
+
+    private async Task HandleStageSubmitAsync()
+    {
+        if (_application is null)
+        {
+            return;
+        }
+
+        _isApplicationBusy = true;
+        _applicationMessage = null;
+
+        try
+        {
+            var changed = await ChangeApplicationStageService.ChangeAsync(
+                _application.Id,
+                new ChangeApplicationStageRequest(
+                    _stageForm.NewStage,
+                    ToOffset(_stageForm.OccurredAtLocal) ?? DateTimeOffset.Now,
+                    ToOffset(_stageForm.AppliedAtLocal),
+                    _stageForm.AllowReopen,
+                    _stageForm.Summary,
+                    _stageForm.Details),
+                CancellationToken.None);
+
+            if (!changed)
+            {
+                SetApplicationMessage("The application could not be found.", false);
+                return;
+            }
+
+            await RefreshAsync();
+            SetApplicationMessage("Application stage updated.", true);
+        }
+        catch (ApplicationValidationException ex)
+        {
+            SetApplicationMessage(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while changing application stage for opportunity {OpportunityId}.", Id);
+            SetApplicationMessage("Something went wrong while changing the stage. Please try again.", false);
+        }
+        finally
+        {
+            _isApplicationBusy = false;
+        }
+    }
+
+    private async Task HandleActivitySubmitAsync()
+    {
+        if (_application is null)
+        {
+            return;
+        }
+
+        _isApplicationBusy = true;
+        _applicationMessage = null;
+
+        try
+        {
+            var added = await AddApplicationActivityService.AddAsync(
+                _application.Id,
+                new AddApplicationActivityRequest(
+                    ToOffset(_activityForm.OccurredAtLocal) ?? DateTimeOffset.Now,
+                    _activityForm.Type,
+                    _activityForm.Summary,
+                    _activityForm.Details),
+                CancellationToken.None);
+
+            if (!added)
+            {
+                SetApplicationMessage("The application could not be found.", false);
+                return;
+            }
+
+            await RefreshAsync();
+            SetApplicationMessage("Application activity added.", true);
+        }
+        catch (ApplicationValidationException ex)
+        {
+            SetApplicationMessage(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected failure while adding application activity for opportunity {OpportunityId}.", Id);
+            SetApplicationMessage("Something went wrong while adding the activity. Please try again.", false);
+        }
+        finally
+        {
+            _isApplicationBusy = false;
+        }
+    }
+
+    private void SetApplicationMessage(string message, bool isSuccess)
+    {
+        _applicationMessage = message;
+        _applicationMessageIsSuccess = isSuccess;
     }
 
     private void RebuildFindingGroups()
@@ -402,4 +857,49 @@
             : evaluation.CompletenessStatus == EvaluationCompletenessStatus.Unknown
                 ? "Legacy / not measured"
                 : evaluation.CompletenessStatus.ToString();
+
+    private static bool IsTerminalStage(ApplicationStage stage)
+        => stage is ApplicationStage.Accepted or ApplicationStage.Rejected or ApplicationStage.Withdrawn or ApplicationStage.Closed;
+
+    private static string FormatDate(DateTimeOffset? value)
+        => value?.LocalDateTime.ToString("yyyy-MM-dd HH:mm") ?? "-";
+
+    private static DateTime? ToLocalDateTime(DateTimeOffset? value)
+        => value?.LocalDateTime;
+
+    private static DateTimeOffset? ToOffset(DateTime? value)
+        => value is null
+            ? null
+            : new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Local));
+
+    private sealed class ApplicationMetadataFormModel
+    {
+        public DateTime? AppliedAtLocal { get; set; }
+        public DateTime? NextFollowUpAtLocal { get; set; }
+        public WaitingOn WaitingOn { get; set; } = WaitingOn.None;
+        public string? CurrentContactName { get; set; }
+        public string? CurrentContactEmail { get; set; }
+        public string? ResumeVersion { get; set; }
+        public string? CoverLetterVersion { get; set; }
+        public string? ApplicationUrl { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    private sealed class ApplicationStageFormModel
+    {
+        public ApplicationStage NewStage { get; set; } = ApplicationStage.Interested;
+        public DateTime? OccurredAtLocal { get; set; }
+        public DateTime? AppliedAtLocal { get; set; }
+        public bool AllowReopen { get; set; }
+        public string? Summary { get; set; }
+        public string? Details { get; set; }
+    }
+
+    private sealed class ApplicationActivityFormModel
+    {
+        public ApplicationActivityType Type { get; set; } = ApplicationActivityType.NoteAdded;
+        public DateTime? OccurredAtLocal { get; set; }
+        public string Summary { get; set; } = string.Empty;
+        public string? Details { get; set; }
+    }
 }
